@@ -1195,9 +1195,9 @@ return 1.0 + 1.65 * (1 - Math.exp(-raw / 1.85));
 }
 function getRebootReq(asc) {
 const bands = [
-Math.min(13, 5 + asc * 2),
 Math.min(13, 6 + asc * 2),
-Math.min(13, 7 + asc * 2)
+Math.min(13, 7 + asc * 2),
+Math.min(13, 8 + asc * 2)
 ];
 const specificIds = [];
 for (let k = 0; k < 3; k++) {
@@ -1207,11 +1207,14 @@ const sz = BAND_SIZES[b] || 1;
 const pick = TITLES[st + ((asc * 19 + k * 37 + 7) % sz)];
 if (pick) specificIds.push(pick.id);
 }
-const reqChests = Math.round(500 * Math.pow(3.2, asc));
-const reqUnique = Math.min(4800, Math.round(120 * Math.pow(2.5, asc)));
-const reqHearts = Math.round(8000 * Math.pow(8.5, asc));
-const reqTokens = Math.round(250 * Math.pow(3.5, asc));
-return { specificIds, reqChests, reqUnique, reqHearts, reqTokens };
+const reqChests = Math.round(1200 * Math.pow(2.8, asc));
+const reqUnique = Math.min(5000, Math.round(280 * Math.pow(1.95, asc)));
+const reqHearts = Math.round(35000 * Math.pow(9.5, asc));
+const reqTokens = Math.round(1200 * Math.pow(4.2, asc));
+const reqHardLegs = 3 + asc * 3;
+const reqDepth = 2 + asc * 2;
+const reqSets = Math.min(3, 1 + Math.floor(asc / 2));
+return { specificIds, reqChests, reqUnique, reqHearts, reqTokens, reqHardLegs, reqDepth, reqSets };
 }
 function countStockAtBand(minBand) {
 let total = 0;
@@ -1251,8 +1254,10 @@ if (soldCount > 0) {
 state.essence += earned;
 AudioEngine.playBoop(560);
 let kintMsg = '';
-if (isGearEquipped('kintsugi') && Math.random() < 0.25 + getGearTier('kintsugi') * 0.05) {
-const upTag = TITLES[Math.min(TITLES.length - 1, Math.floor(Math.random() * 2400) + 900)];
+const nowKint = Date.now();
+if (isGearEquipped('kintsugi') && soldCount >= 25 && (nowKint - (state.lastKintMs || 0)) >= 60000 && Math.random() < Math.min(0.30, 0.14 + getGearTier('kintsugi') * 0.04)) {
+state.lastKintMs = nowKint;
+const upTag = rollTitle(Math.min(18, getTotalLuck(false, false) * 1.15));
 state.discovered[upTag.id] = (state.discovered[upTag.id] || 0) + 1;
 state.tagStock[upTag.id] = (state.tagStock[upTag.id] || 0) + 1;
 kintMsg = ' · KINTSUGI: ' + upTag.name;
@@ -1549,12 +1554,13 @@ btn.type = 'button';
 btn.className = 'ev-btn';
 btn.textContent = '> ' + ch.label;
 btn.addEventListener('click', () => {
+if (!activeRandomEvent) return;
+activeRandomEvent = null;
 AudioEngine.ensure();
 AudioEngine.playChime(2, true);
 const msg = ch.fn();
 advanceBounty('quiz', 1);
 if (isGearEquipped('pbunny')) { const rL = ROAD_LOOT[Math.floor(Math.random() * ROAD_LOOT.length)]; state.roadLoot[rL.id] = (state.roadLoot[rL.id] || 0) + 1; }
-activeRandomEvent = null;
 eventModal.classList.remove('open');
 saveState(); syncHUD();
 if (drawer.classList.contains('open')) renderDrawer();
@@ -2114,20 +2120,21 @@ checkFeats();
 }
 }
 function rollTitle(luck) {
-const effLuck = Math.max(1, luck * getSetLuckMult() * (1 + (state.shrineLv || 0) * 0.08));
+let effLuck = Math.max(1, luck * getSetLuckMult() * (1 + (state.shrineLv || 0) * 0.06));
+if (effLuck > 30) effLuck = 30 + Math.pow(effLuck - 30, 0.65);
 if (state.ritualFocusLeft > 0) {
 state.ritualFocusLeft -= 1;
 const rReq = getRebootReq(state.ascensions);
 const missing = rReq.specificIds.filter((id) => (state.tagStock[id] || 0) <= 0);
 if (missing.length > 0) {
 const target = getTitleById(missing[0]);
-if (target && Math.random() < Math.min(0.18, (effLuck * 2.2) / target.odds)) return target;
+if (target && Math.random() < Math.min(0.06, (effLuck * 2.2) / target.odds)) return target;
 }
 }
 for (let b = BAND_COUNT - 1; b >= 1; b--) {
 const sz = BAND_SIZES[b];
 if (sz === 0) continue;
-const pBand = Math.min(0.45, effLuck / BAND_ODDS_ARR[b]);
+const pBand = Math.min(0.28, effLuck / BAND_ODDS_ARR[b]);
 if (Math.random() < pBand) {
 return TITLES[BAND_STARTS[b] + Math.floor(Math.random() * sz)];
 }
@@ -3179,13 +3186,23 @@ const okChests = state.chestsOpened >= req.reqChests;
 const okUnique = haveUnique >= req.reqUnique;
 const okHearts = state.essence >= req.reqHearts;
 const okTokens = (state.swarmTokens || 0) >= req.reqTokens;
-const canAscend = allSpec && okChests && okUnique && okHearts && okTokens;
+const haveHardLegs = (state.legClears && state.legClears.hard) || 0;
+const haveDepth = state.swarmDepth || 1;
+const haveSets = getActiveSets().length;
+const okTrials = haveHardLegs >= req.reqHardLegs && haveDepth >= req.reqDepth && haveSets >= req.reqSets;
+const canAscend = allSpec && okChests && okUnique && okHearts && okTokens && okTrials;
 const nextMult = (1.0 + (state.ascensions + 1) * 0.65).toFixed(2);
 addDrawerRow(
 'MILESTONE: ' + req.reqChests.toLocaleString() + ' CHESTS · ' + req.reqUnique + ' UNIQUE',
 'CHESTS ' + state.chestsOpened + '/' + req.reqChests + ' · UNIQUE ' + haveUnique + '/' + req.reqUnique,
 (okChests && okUnique) ? 'READY' : 'LOCKED',
 okChests && okUnique, true, () => {}
+);
+addDrawerRow(
+'TRIALS: ' + req.reqHardLegs + ' HARD >>HACK · DEPTH ' + req.reqDepth + ' · ' + req.reqSets + ' SET SYNERGY',
+'HARD ' + haveHardLegs + '/' + req.reqHardLegs + ' · SWARM DEPTH ' + haveDepth + '/' + req.reqDepth + ' · ACTIVE SETS ' + haveSets + '/' + req.reqSets,
+okTrials ? 'READY' : 'LOCKED',
+okTrials, true, () => {}
 );
 addDrawerRow(
 'TRIBUTE: ♥' + req.reqHearts.toLocaleString() + ' + ⌘' + req.reqTokens.toLocaleString() + ' TOKENS',
@@ -3195,13 +3212,18 @@ okHearts && okTokens, true, () => {}
 );
 addDrawerRow(
 'SUDO REBOOT --5D (L' + state.ascensions + ' → L' + (state.ascensions + 1) + ')',
-'SACRIFICES ALL 3 EXACT SEAL TAGS, ♥ & ⌘ FOR PERMANENT ×' + nextMult + ' LUCK',
+'RESETS ♥, SWARM, SHRINE & PRINTER + SACRIFICES 3 SEALS FOR PERMANENT ×' + nextMult + ' LUCK',
 canAscend ? 'ASCEND' : 'SEALED',
 canAscend, !canAscend,
 () => {
 if (!canAscend) return;
 req.specificIds.forEach((tid) => { state.tagStock[tid] = Math.max(0, (state.tagStock[tid] || 1) - 1); });
-state.swarmTokens = Math.max(0, (state.swarmTokens || 0) - req.reqTokens);
+state.swarmTokens = 0;
+state.swarmDepth = 1;
+state.swarmAgents = { mite: 1, mole: 0, worm: 0, spider: 0, levi: 0 };
+state.shrineLv = 0;
+state.printerLv = Math.min(1, state.printerLv || 0);
+state.ritualFocusLeft = 0;
 state.ascensions += 1;
 state.essence = 0;
 state.nodeNum = 0;
@@ -3533,8 +3555,10 @@ else if (e.key === 'p' || e.key === 'P') { if (isGearEquipped('prism')) paletteP
 else if (e.key === ' ') { e.preventDefault(); canvas.dispatchEvent(new Event('pointerup')); }
 });
 if (isGearEquipped('cryoclk') && state.printerLv > 0 && state.lastSeenMs) {
-const awaySec = Math.min(86400, Math.max(0, (Date.now() - state.lastSeenMs) / 1000));
-const offlinePrints = Math.min(50, Math.floor(awaySec / getPrinterCycleSec()));
+const nowMs = Date.now();
+const clockOk = nowMs >= state.lastSeenMs && (nowMs - state.lastSeenMs) <= 14 * 86400 * 1000;
+const awaySec = clockOk ? Math.min(28800, Math.max(0, (nowMs - state.lastSeenMs) / 1000)) : 0;
+const offlinePrints = Math.min(20, Math.floor(awaySec / getPrinterCycleSec()));
 if (offlinePrints > 0) {
 const pLuck = Math.max(1, getTotalLuck(false, false) * (isGearEquipped('akprint') ? 1.0 : 0.5));
 for (let k = 0; k < offlinePrints; k++) {
