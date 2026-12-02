@@ -184,6 +184,22 @@
     .tpill.active, .tpill:hover { border-color: var(--gold); color: var(--gold); background: rgba(245, 197, 66, 0.1); }
     #budget-bars { font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.5; color: var(--gold); white-space: pre; }
 
+        #ai-safety-pop {
+      position: absolute; z-index: 38; transform: translate(-50%, -100%);
+      background: rgba(5, 6, 9, 0.96); border: 1px solid #4dff9e;
+      padding: 10px; box-shadow: 0 0 28px rgba(77, 255, 158, 0.22);
+      display: none; flex-direction: column; gap: 7px; min-width: 196px;
+    }
+    #ai-safety-pop.open { display: flex; }
+    .ais-head { font-family: 'Press Start 2P', monospace; font-size: 9px; color: #eceef2; letter-spacing: 0.1em; padding-bottom: 4px; border-bottom: 1px solid #242936; }
+    .ais-btn {
+      background: #080a10; color: #eceef2; border: 1px dashed rgba(236,238,242,0.35);
+      padding: 8px 10px; font-family: var(--font); font-size: 11px; letter-spacing: 0.12em;
+      text-align: left; cursor: pointer; text-transform: uppercase; transition: all 0.12s;
+    }
+    .ais-btn:hover { background: rgba(77,255,158,0.16); border-color: #4dff9e; border-style: solid; color: #4dff9e; }
+    .ais-btn.edu:hover { background: rgba(56,189,248,0.16); border-color: #38bdf8; color: #38bdf8; }
+
     #contact-pop {
       position: absolute; left: 16px; bottom: 88px; z-index: 36;
       width: min(88vw, 310px); background: rgba(5, 6, 9, 0.96);
@@ -235,7 +251,7 @@
     <button id="st-b3ll" class="stamp" type="button" data-id="b3ll">B3LL</button>
     <button id="st-ratrng" class="stamp" type="button" data-id="ratrng">RATRNG</button>
     <button id="st-liberos" class="stamp" type="button" data-id="liberos">LIBER.OS</button>
-    <button id="st-mystic" class="stamp" type="button" data-id="mystic">UNDER CONSTRUCTION</button>
+    <button id="st-mystic" class="stamp" type="button" data-id="mystic">AI SAFETY</button>
     <button id="st-mail" class="stamp" type="button" data-id="mail">CONTACT</button>
 
     <div id="bar-top" class="cinema-bar"></div>
@@ -246,7 +262,7 @@
     <div id="portal-overlay">
       <button id="cab-eject" type="button">[ EJECT × ]</button>
       <div id="crt-screen-slot">
-        <iframe id="app-frame" title="Application" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" allow="microphone; autoplay; fullscreen"></iframe>
+        <iframe id="app-frame" title="Application" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-presentation" allow="microphone; autoplay; fullscreen; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
       <div id="cab-etched-links"></div>
       <button id="cab-coin-hit" type="button" aria-label="Insert occult coin" title="click to play"></button>
@@ -259,6 +275,12 @@
         <button class="tpill" data-tier="50k" type="button">$50K</button>
       </div>
       <pre id="budget-bars"></pre>
+    </div>
+
+        <div id="ai-safety-pop">
+      <div class="ais-head">AI SAFETY</div>
+      <button class="ais-btn" data-ais="ai_align" type="button">&gt; AI ALIGNMENT</button>
+      <button class="ais-btn edu" data-ais="ai_edu" type="button">&gt; AI EDUCATION</button>
     </div>
 
     <div id="contact-pop">
@@ -669,23 +691,36 @@
     const coneOrange = new THREE.MeshStandardMaterial({ color: 0xff5a18, flatShading: true, roughness: 0.6 });
 
     const mysRoot = new THREE.Group(); scene.add(mysRoot);
-    prim(mysRoot, new THREE.CylinderGeometry(1.16, 1.24, 0.16, 7), M.obsidian, M.eGold, [0, -0.82, 0]);
-    [-0.68, 0.68].forEach((lx) => {
-      prim(mysRoot, new THREE.BoxGeometry(0.1, 1.24, 0.1), M.wood, M.eInk, [lx, -0.18, 0.12], [-0.14, 0, 0]);
-      prim(mysRoot, new THREE.BoxGeometry(0.1, 1.24, 0.1), M.wood, M.eInk, [lx, -0.18, -0.16], [0.14, 0, 0]);
+    // Shared low-poly octagonal AI SAFETY pedestal
+    prim(mysRoot, new THREE.CylinderGeometry(1.24, 1.34, 0.16, 8), M.obsidian, M.eMint || M.eGold, [0, -0.82, 0]);
+    prim(mysRoot, new THREE.BoxGeometry(0.03, 0.72, 0.62), M.obsidian, M.eInk, [0, -0.38, 0]);
+
+    // MINI DIORAMA 1 (LEFT): AI ALIGNMENT / BENCH — aligned wireframe prism + evaluation rig
+    const alignMini = new THREE.Group(); alignMini.position.set(-0.56, -0.42, 0.04); mysRoot.add(alignMini);
+    prim(alignMini, new THREE.CylinderGeometry(0.42, 0.48, 0.14, 6), M.obsidian, M.eInk, [0, -0.26, 0]);
+    const matMint = new THREE.MeshStandardMaterial({ color: 0x4dff9e, emissive: 0x0b3a22, emissiveIntensity: 0.7, roughness: 0.35, flatShading: true });
+    const matRedGlow = new THREE.MeshBasicMaterial({ color: 0xff1e38, wireframe: true });
+    const hazardBeacon = prim(alignMini, new THREE.OctahedronGeometry(0.24, 0), matMint, M.eInk, [0, 0.24, 0]);
+    const alignRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.024, 5, 10), matRedGlow);
+    alignRing.position.set(0, 0.24, 0); alignRing.rotation.x = 1.1; alignMini.add(alignRing);
+    // Tiny benchmark readout bars
+    [-0.18, -0.06, 0.06, 0.18].forEach((bx, bi) => {
+      prim(alignMini, new THREE.BoxGeometry(0.06, 0.10 + bi * 0.05, 0.06), matMint, null, [bx, -0.14 + bi * 0.025, 0.26]);
     });
-    prim(mysRoot, new THREE.BoxGeometry(1.66, 0.84, 0.12), M.obsidian, M.eGold, [0, 0.12, 0.04]);
-    const signFace = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.76), signFaceMat);
-    signFace.position.set(0, 0.12, 0.11); mysRoot.add(signFace);
-    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.76), signFaceMat);
-    signBack.position.set(0, 0.12, -0.03); signBack.rotation.y = Math.PI; mysRoot.add(signBack);
-    const hazardBeacon = prim(mysRoot, new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xff9d2e }), null, [0, 0.68, 0.04]);
-    prim(mysRoot, new THREE.CylinderGeometry(0.12, 0.14, 0.08, 7), M.obsidian, null, [0, 0.56, 0.04]);
-    [[-0.86, 0.42], [0.88, 0.36]].forEach(([cx, cz]) => {
-      prim(mysRoot, new THREE.BoxGeometry(0.28, 0.05, 0.28), M.obsidian, null, [cx, -0.71, cz]);
-      prim(mysRoot, new THREE.ConeGeometry(0.12, 0.36, 6), coneOrange, null, [cx, -0.52, cz]);
-      prim(mysRoot, new THREE.CylinderGeometry(0.06, 0.085, 0.08, 6), M.paper, null, [cx, -0.52, cz]);
-    });
+
+    // MINI DIORAMA 2 (RIGHT): AI EDUCATION — holographic lectern / open book + cyan knowledge core
+    const eduMini = new THREE.Group(); eduMini.position.set(0.56, -0.42, 0.04); mysRoot.add(eduMini);
+    prim(eduMini, new THREE.CylinderGeometry(0.42, 0.48, 0.14, 6), M.obsidian, M.eInk, [0, -0.26, 0]);
+    const matCyan = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x092a40, emissiveIntensity: 0.75, roughness: 0.35, flatShading: true });
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xf5c542, emissive: 0x3a2a06, emissiveIntensity: 0.55, roughness: 0.4, flatShading: true });
+    // Low-poly open book pages tilted toward viewer
+    prim(eduMini, new THREE.BoxGeometry(0.30, 0.04, 0.36), M.paper, M.eInk, [-0.14, -0.04, 0.04], [0.28, 0, -0.24]);
+    prim(eduMini, new THREE.BoxGeometry(0.30, 0.04, 0.36), M.paper, M.eInk, [0.14, -0.04, 0.04], [0.28, 0, 0.24]);
+    // Floating holographic knowledge icosahedron + orbiting gold ring
+    const eduCore = prim(eduMini, new THREE.IcosahedronGeometry(0.20, 0), matCyan, M.eInk, [0, 0.34, 0]);
+    const eduHalo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.02, 5, 10), matGold);
+    eduHalo.position.set(0, 0.34, 0); eduHalo.rotation.x = 1.25; eduMini.add(eduHalo);
+
     regClick(mysRoot, 'mystic');
 
     const mailRoot = new THREE.Group(); scene.add(mailRoot);
@@ -857,6 +892,16 @@
     const appFrame = document.getElementById('app-frame');
     const cabEtched = document.getElementById('cab-etched-links');
     const pulseDot = document.getElementById('pulse-dot');
+    const aiSafetyPop = document.getElementById('ai-safety-pop');
+    if (aiSafetyPop) {
+      aiSafetyPop.querySelectorAll('.ais-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          aiSafetyPop.classList.remove('open');
+          startCutscene(btn.dataset.ais);
+        });
+      });
+    }
     const budgetPop = document.getElementById('budget-pop');
     const aiPop = document.getElementById('ai-pop');
     const contactPop = document.getElementById('contact-pop');
@@ -1022,7 +1067,7 @@
         dur: 1.45, glyph: 'R A T R N G', flash: '#ff1e38', label: 'RATRNG',
         side: 0x262936, trim: 0xff1e38, accent: '#ff3850',
         links: [
-          { text: 'REDEEM APK ↗', redeem: true, href: 'https://play.google.com/redeem' },
+          { text: 'APK ACCESS ↗', href: 'https://groups.google.com/g/ratgamestesting' },
           { text: 'ITCH.IO ↗', href: 'https://kittenweed.itch.io/ratrng' },
           { text: 'PLAY TEST ↗', href: 'https://play.google.com/apps/internaltest/4699103975528557393' },
           { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/ratrng' }
@@ -1034,6 +1079,22 @@
         links: [
           { text: 'OPEN LIVE ↗', href: 'https://kitten-weed.github.io/LiberOS/' },
           { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/LiberOS' }
+        ]
+      },
+      ai_align: {
+        dur: 1.35, glyph: 'A I   A L I G N M E N T', flash: '#4dff9e', label: 'AI ALIGNMENT // BENCH',
+        side: 0x162420, trim: 0x4dff9e, accent: '#4dff9e',
+        embedUrl: 'https://www.youtube.com/embed/wNYc_ZPE_Jg?autoplay=1&rel=0',
+        links: [
+          { text: 'YOUTUBE ↗', href: 'https://youtu.be/wNYc_ZPE_Jg' }
+        ]
+      },
+      ai_edu: {
+        dur: 1.35, glyph: 'A I   E D U C A T I O N', flash: '#38bdf8', label: 'AI EDUCATION',
+        side: 0x142030, trim: 0x38bdf8, accent: '#38bdf8',
+        embedUrl: 'https://www.youtube.com/embed/xOwlcL3Xr-I?autoplay=1&rel=0',
+        links: [
+          { text: 'YOUTUBE ↗', href: 'https://youtu.be/xOwlcL3Xr-I' }
         ]
       }
     };
@@ -1095,7 +1156,7 @@
     async function bootArcadeApp() {
       if (!portalOpen || !activeCabId) return;
       crtSlotEl.classList.add('live');
-      appFrame.src = activeCabId === 'liberos' ? 'https://kitten-weed.github.io/LiberOS/' : await resolveAppUrl(activeCabId);
+      const _m = CUTSCENE_META[activeCabId]; appFrame.src = (_m && _m.embedUrl) ? _m.embedUrl : (activeCabId === 'liberos' ? 'https://kitten-weed.github.io/LiberOS/' : await resolveAppUrl(activeCabId));
       startFiveMinTimer();
     }
 
@@ -1140,14 +1201,9 @@
     const cabCoinHit = document.getElementById('cab-coin-hit');
     if (cabCoinHit) cabCoinHit.addEventListener('click', () => triggerCoinInsert());
     document.querySelectorAll('a[href*="ratrng.apk"]').forEach((a) => {
-      const rd = getPlayRedeemUrl();
-      a.href = rd.url; a.removeAttribute('download');
+      a.href = 'https://groups.google.com/g/ratgamestesting'; a.removeAttribute('download');
       a.target = '_blank'; a.rel = 'noopener noreferrer';
-      a.title = 'Redeem RATRNG code: ' + rd.code;
-      a.addEventListener('click', () => {
-        const cur = getPlayRedeemUrl(); a.href = cur.url;
-        if (navigator.clipboard) navigator.clipboard.writeText(cur.code).catch(() => {});
-      });
+      a.title = 'Request RATRNG Closed Testing Access';
     });
 
     function launchPortal(id) {
@@ -1197,7 +1253,7 @@
 
     function startCutscene(id) {
       if (cutscene) return;
-      Synth.ensure(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); aiPop.classList.remove('open');
+      Synth.ensure(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); if (aiSafetyPop) aiSafetyPop.classList.remove('open'); aiPop.classList.remove('open');
       const meta = CUTSCENE_META[id];
       cutscene = { id, t: 0, dur: meta.dur, opened: false };
       stageEl.classList.add('cutscene'); pulseDot.classList.add('hot');
@@ -1266,7 +1322,18 @@
         const id = hits[0].object.userData.cid;
         if (id === 'hearth') stokeHearth();
         else if (id === 'mail') { Synth.mail(); contactPop.classList.toggle('open'); budgetPop.classList.remove('open'); aiPop.classList.remove('open'); }
-        else if (id === 'mystic') { Synth.boop(240); anim.signBump = 1.0; }
+        else if (id === 'mystic') {
+          Synth.boop(420); anim.signBump = 0.65;
+          const p = mysRoot.position.clone().project(camera);
+          const pop = document.getElementById('ai-safety-pop');
+          if (pop) {
+            const px = Math.min(window.innerWidth - 120, Math.max(120, (p.x * 0.5 + 0.5) * window.innerWidth));
+            const py = Math.min(window.innerHeight - 60, Math.max(150, (-p.y * 0.5 + 0.5) * window.innerHeight - 16));
+            pop.style.left = Math.round(px) + 'px';
+            pop.style.top = Math.round(py) + 'px';
+            pop.classList.toggle('open');
+          }
+        }
         else startCutscene(id);
       } else {
         contactPop.classList.remove('open'); budgetPop.classList.remove('open'); aiPop.classList.remove('open');
@@ -1289,7 +1356,7 @@
     });
 
     document.getElementById('cab-eject').addEventListener('click', closePortal);
-    document.getElementById('ratgames-logo').addEventListener('click', () => { if (portalOpen) closePortal(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); aiPop.classList.remove('open'); });
+    document.getElementById('ratgames-logo').addEventListener('click', () => { if (portalOpen) closePortal(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); if (aiSafetyPop) aiSafetyPop.classList.remove('open'); aiPop.classList.remove('open'); });
 
     const BARS = {
       '10k': 'MAC STUDIO 96G  ██████████████  $6.9K\nHST / BUFFER    ███             $1.4K\n4K + SSD + EVAL ███             $1.7K',
@@ -1298,7 +1365,7 @@
     };
     const budgetBars = document.getElementById('budget-bars'); budgetBars.textContent = BARS['10k'];
     document.getElementById('btn-budget').addEventListener('click', () => { Synth.boop(520); budgetPop.classList.toggle('open'); contactPop.classList.remove('open'); aiPop.classList.remove('open'); });
-    document.getElementById('btn-ai').addEventListener('click', () => { Synth.boop(540); aiPop.classList.toggle('open'); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); });
+    document.getElementById('btn-ai').addEventListener('click', () => { Synth.boop(540); aiPop.classList.toggle('open'); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); if (aiSafetyPop) aiSafetyPop.classList.remove('open'); });
     document.getElementById('btn-ai-close').addEventListener('click', () => { Synth.boop(380); aiPop.classList.remove('open'); });
     document.querySelectorAll('.tpill').forEach((p) => p.addEventListener('click', () => {
       Synth.boop(480); budgetBars.textContent = BARS[p.dataset.tier];
@@ -1323,7 +1390,7 @@
     document.getElementById('btn-sfx').addEventListener('click', (e) => { const on = Synth.toggle(); e.target.textContent = on ? '[♪]' : '[×]'; });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { if (portalOpen) closePortal(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); aiPop.classList.remove('open'); }
+      if (e.key === 'Escape') { if (portalOpen) closePortal(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); if (aiSafetyPop) aiSafetyPop.classList.remove('open'); aiPop.classList.remove('open'); }
       else if (!portalOpen && !cutscene) {
         if (e.key === '1') startCutscene('b3ll');
         else if (e.key === '2') startCutscene('ratrng');
@@ -1401,7 +1468,7 @@
       mysRoot.position.y += (targetSlots.mystic.y + Math.sin(t * 1.8 + 3) * 0.07 - mysRoot.position.y) * lerpSpd;
       mysRoot.position.z += (targetSlots.mystic.z - mysRoot.position.z) * lerpSpd;
       mysRoot.rotation.y = Math.sin(t * 0.55) * 0.26;
-      mysRoot.rotation.z = Math.sin(t * 28) * anim.signBump * 0.16;
+      mysRoot.rotation.z = Math.sin(t * 28) * anim.signBump * 0.08; alignRing.rotation.z = t * 1.1; eduCore.rotation.y = -t * 0.9; eduHalo.rotation.z = -t * 0.8;
       mysRoot.scale.setScalar(mysRoot.scale.x + ((anim.hovered === 'mystic' ? bBase + 0.1 : bBase) - mysRoot.scale.x) * dt * 8);
       const blinkOn = Math.sin(t * 6.5) > 0;
       hazardBeacon.material.color.setHex(blinkOn ? 0xffb830 : 0x4d2608);
