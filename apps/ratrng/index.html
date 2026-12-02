@@ -2025,10 +2025,7 @@ function paintHeadQuip(tag, msg, tier) {
     '[ERR]': '#ff4d63',
     '[CRIT]': '#ff1e38'
   };
-  const borderCols = ['#334155', '#f5c542', '#ff6b35', '#ff1e38'];
   const tCol = tagColors[tag] || '#4dff9e';
-  const bCol = borderCols[Math.min(3, tier || 0)];
-
   ctx.font = '700 22px "Courier New", monospace';
   const prefix = tag + ' ';
   const commentIdx = msg.indexOf(' // ');
@@ -2038,41 +2035,25 @@ function paintHeadQuip(tag, msg, tier) {
   const wPref = ctx.measureText(prefix).width;
   const wMain = ctx.measureText(mainPart).width;
   const wComm = commentPart ? ctx.measureText(commentPart).width : 0;
-  const totalW = Math.min(W - 28, Math.ceil(wPref + wMain + wComm + 36));
-  const bx = Math.round((W - totalW) * 0.5), by = 18, bh = 74;
+  const totalW = wPref + wMain + wComm;
+  let tx = Math.max(12, Math.round((W - totalW) * 0.5));
+  const ty = Math.round(H * 0.55);
 
-  // Terminal box + little pointer triangle toward her head
-  ctx.fillStyle = 'rgba(6, 8, 13, 0.90)';
-  ctx.fillRect(bx, by, totalW, bh);
-  ctx.strokeStyle = bCol;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(bx, by, totalW, bh);
-  ctx.fillStyle = bCol;
-  ctx.beginPath();
-  ctx.moveTo(W * 0.5 - 10, by + bh);
-  ctx.lineTo(W * 0.5 + 10, by + bh);
-  ctx.lineTo(W * 0.5, by + bh + 14);
-  ctx.closePath();
-  ctx.fill();
-
-  // Subtle CRT scanline inside terminal pill
-  ctx.fillStyle = 'rgba(255,255,255,0.035)';
-  for (let y = by + 4; y < by + bh; y += 4) ctx.fillRect(bx + 2, y, totalW - 4, 1);
-
-  let tx = bx + 18;
-  const ty = by + 40;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillStyle = tCol;
-  ctx.fillText(prefix, tx, ty);
-  tx += wPref;
-  ctx.fillStyle = (tier >= 3) ? '#ffd6dc' : '#eceef2';
-  ctx.fillText(mainPart, tx, ty);
-  if (commentPart) {
-    tx += wMain;
-    ctx.fillStyle = '#7a8292';
-    ctx.fillText(commentPart, tx, ty);
+
+  // Pure borderless terminal stdout text with crisp 2px ink shadow (zero clunky box/UI chrome!)
+  function drawSeg(txt, col) {
+    ctx.fillStyle = '#050608';
+    ctx.fillText(txt, tx + 2, ty + 2);
+    ctx.fillText(txt, tx - 1, ty);
+    ctx.fillStyle = col;
+    ctx.fillText(txt, tx, ty);
+    tx += ctx.measureText(txt).width;
   }
+  drawSeg(prefix, tCol);
+  drawSeg(mainPart, (tier >= 3) ? '#ff99a8' : '#eef1f6');
+  if (commentPart) drawSeg(commentPart, '#7e8799');
   headQuipTex.needsUpdate = true;
 }
 
