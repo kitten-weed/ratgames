@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ratgames</title>
   <meta name="theme-color" content="#010103" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Press+Start+2P&display=swap" />
   <script src="./apps/b3ll/vendor/three.min.js"></script>
   <style>
     :root {
@@ -907,10 +906,10 @@
     const aiPop = document.getElementById('ai-pop');
     const contactPop = document.getElementById('contact-pop');
 
-    // --- 3D THREE.JS DIEGETIC ARCADE CABINET ---
+    // --- 3D THREE.JS DIEGETIC ARCADE CABINET (Widescreen Panel + Right-Side Coin Tower) ---
     const cabRoot = new THREE.Group();
     cabRoot.visible = false;
-    cabRoot.position.set(0, -0.35, 3.2);
+    cabRoot.position.set(0, -0.02, 3.2);
     scene.add(cabRoot);
 
     // Procedural PSX brushed-grunge noise texture for low-poly cabinet surfaces
@@ -935,64 +934,67 @@
     const cabTrimMat = new THREE.MeshStandardMaterial({ color: 0xff1e38, roughness: 0.45, metalness: 0.32, emissive: 0x26040a, emissiveIntensity: 0.55, flatShading: true });
     const cabDeckMat = new THREE.MeshStandardMaterial({ color: 0x161822, map: grungeTex, roughness: 0.78, metalness: 0.28, flatShading: true });
 
-    // Cabinet body, angled side cheeks, marquee hood, control deck, coin apron
-    prim(cabRoot, new THREE.BoxGeometry(3.45, 4.35, 1.35), cabSideMat, M.eInk, [0, 0.15, -0.55]);
-    [-1.76, 1.76].forEach((sx) => prim(cabRoot, new THREE.BoxGeometry(0.14, 4.45, 1.55), cabTrimMat, M.eInk, [sx, 0.15, -0.45]));
-    prim(cabRoot, new THREE.BoxGeometry(3.6, 0.56, 1.5), cabSideMat, M.eInk, [0, 2.18, -0.32]);
-    // Angled control deck + 3D joystick + arcade buttons
-    prim(cabRoot, new THREE.BoxGeometry(3.46, 0.22, 0.92), cabDeckMat, M.eInk, [0, -0.68, 0.42], [0.22, 0, 0]);
-    prim(cabRoot, new THREE.CylinderGeometry(0.035, 0.04, 0.34, 6), M.chrome, null, [-1.12, -0.44, 0.48]);
-    prim(cabRoot, new THREE.SphereGeometry(0.095, 7, 6), cabTrimMat, null, [-1.12, -0.25, 0.48]);
-    [[-0.65, 0.46], [-0.42, 0.42], [-0.19, 0.46]].forEach(([bx, bz], i) => {
-      prim(cabRoot, new THREE.CylinderGeometry(0.075, 0.085, 0.06, 7), i === 0 ? cabTrimMat : M.paper, null, [bx, -0.55, bz]);
+    // Widescreen Cabinet Chassis (left/center CRT fills most of screen) + Right-Side Coin Entry Tower
+    prim(cabRoot, new THREE.BoxGeometry(5.58, 3.92, 1.15), cabSideMat, M.eInk, [-0.76, 0.02, -0.52]);
+    // Right-side dedicated coin/credit tower chassis
+    prim(cabRoot, new THREE.BoxGeometry(1.40, 3.92, 1.12), cabDeckMat, M.eInk, [2.74, 0.02, -0.46]);
+    // Trim rails (far left, divider between screen & coin tower, far right)
+    [-3.58, 2.04, 3.46].forEach((sx) => prim(cabRoot, new THREE.BoxGeometry(0.09, 3.98, 1.32), cabTrimMat, M.eInk, [sx, 0.02, -0.42]));
+    // Sleek slim marquee hood across top of screen
+    prim(cabRoot, new THREE.BoxGeometry(5.60, 0.38, 1.24), cabSideMat, M.eInk, [-0.76, 1.80, -0.34]);
+    // Slim bottom control lip + mini joystick & arcade buttons (maximizes screen height!)
+    prim(cabRoot, new THREE.BoxGeometry(5.56, 0.14, 0.56), cabDeckMat, M.eInk, [-0.76, -1.78, 0.28], [0.18, 0, 0]);
+    prim(cabRoot, new THREE.CylinderGeometry(0.026, 0.030, 0.22, 6), M.chrome, null, [-2.75, -1.62, 0.36]);
+    prim(cabRoot, new THREE.SphereGeometry(0.068, 7, 6), cabTrimMat, null, [-2.75, -1.50, 0.36]);
+    [[-2.38, 0.36], [-2.18, 0.33], [-1.98, 0.36]].forEach(([bx, bz], i) => {
+      prim(cabRoot, new THREE.CylinderGeometry(0.056, 0.064, 0.048, 7), i === 0 ? cabTrimMat : M.paper, null, [bx, -1.70, bz]);
     });
-    // Lower coin door
-    prim(cabRoot, new THREE.BoxGeometry(3.38, 1.32, 0.18), cabDeckMat, M.eInk, [0, -1.44, 0.2]);
 
     // Dynamic Marquee CanvasTexture
     const mqCv = document.createElement('canvas'); mqCv.width = 512; mqCv.height = 96;
     const mqCtx = mqCv.getContext('2d');
     const mqTex = new THREE.CanvasTexture(mqCv); mqTex.magFilter = THREE.NearestFilter; mqTex.minFilter = THREE.NearestFilter;
-    const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.26, 0.42), new THREE.MeshBasicMaterial({ map: mqTex }));
-    mqMesh.position.set(0, 2.18, 0.45); cabRoot.add(mqMesh);
+    const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.28, 0.30), new THREE.MeshBasicMaterial({ map: mqTex }));
+    mqMesh.position.set(-0.76, 1.80, 0.30); cabRoot.add(mqMesh);
 
-    // Recessed CRT Screen Standby CanvasTexture (also marks exact 3D corners for live iframe alignment!)
+    // Huge Widescreen CRT Screen (fills most of the viewport for B3LL & RATRNG!)
     const scrCv = document.createElement('canvas'); scrCv.width = 512; scrCv.height = 320;
     const scrCtx = scrCv.getContext('2d');
     const scrTex = new THREE.CanvasTexture(scrCv); scrTex.magFilter = THREE.NearestFilter; scrTex.minFilter = THREE.NearestFilter;
-    const scrW = 3.02, scrH = 1.98;
+    const scrW = 5.26, scrH = 3.16;
     const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(scrW, scrH), new THREE.MeshBasicMaterial({ map: scrTex }));
-    scrMesh.position.set(0, 0.72, 0.16); cabRoot.add(scrMesh);
-    prim(cabRoot, new THREE.BoxGeometry(3.22, 2.14, 0.12), M.obsidian, M.eInk, [0, 0.72, 0.08]);
+    scrMesh.position.set(-0.76, -0.02, 0.18); cabRoot.add(scrMesh);
+    prim(cabRoot, new THREE.BoxGeometry(5.44, 3.30, 0.12), M.obsidian, M.eInk, [-0.76, -0.02, 0.09]);
 
-    // 3D Quarter Machine + Sketchy "click to play" plate + 3D 05:00 Timer readout
-    const coinDoorGrp = new THREE.Group(); coinDoorGrp.position.set(0, -1.36, 0.34); cabRoot.add(coinDoorGrp);
-    prim(coinDoorGrp, new THREE.BoxGeometry(1.18, 0.74, 0.12), M.obsidian, M.eRed, [0, 0, 0]);
+    // 3D Quarter Machine + Sketchy "click to play" plate positioned TO THE RIGHT of the screen!
+    const coinDoorGrp = new THREE.Group(); coinDoorGrp.position.set(2.74, 0.24, 0.22); cabRoot.add(coinDoorGrp);
+    prim(coinDoorGrp, new THREE.BoxGeometry(1.14, 1.06, 0.12), M.obsidian, M.eRed, [0, 0, 0]);
     const slotGlowMat = new THREE.MeshBasicMaterial({ color: 0xff2842 });
-    prim(coinDoorGrp, new THREE.BoxGeometry(0.18, 0.24, 0.08), slotGlowMat, null, [-0.28, 0.05, 0.07]);
-    const slotMesh = prim(coinDoorGrp, new THREE.BoxGeometry(0.055, 0.28, 0.08), M.obsidian, M.eGold, [-0.04, 0.05, 0.07]);
-    // Sketchy scratched "<- click to play" texture on coin plate
+    prim(coinDoorGrp, new THREE.BoxGeometry(0.24, 0.30, 0.08), slotGlowMat, null, [-0.24, 0.18, 0.07]);
+    const slotMesh = prim(coinDoorGrp, new THREE.BoxGeometry(0.065, 0.34, 0.08), M.obsidian, M.eGold, [0.16, 0.18, 0.07]);
+    // Sketchy scratched "click to play 25c" plate underneath slot
     const scCv = document.createElement('canvas'); scCv.width = 256; scCv.height = 128;
     const scCtx = scCv.getContext('2d');
     scCtx.fillStyle = '#07080d'; scCtx.fillRect(0, 0, 256, 128);
     scCtx.strokeStyle = '#ff4d63'; scCtx.lineWidth = 3;
-    scCtx.beginPath(); scCtx.moveTo(46, 62); scCtx.lineTo(14, 62); scCtx.lineTo(26, 48); scCtx.moveTo(14, 62); scCtx.lineTo(26, 76); scCtx.stroke();
+    scCtx.beginPath(); scCtx.moveTo(128, 34); scCtx.lineTo(128, 12); scCtx.lineTo(116, 22); scCtx.moveTo(128, 12); scCtx.lineTo(140, 22); scCtx.stroke();
     scCtx.fillStyle = '#eceef2'; scCtx.font = 'italic 700 24px "Courier New", monospace';
-    scCtx.fillText('click to', 56, 52); scCtx.fillText('play 25c', 56, 82);
+    scCtx.textAlign = 'center';
+    scCtx.fillText('CLICK TO PLAY', 128, 72); scCtx.fillText('INSERT 25c', 128, 106);
     const scTex = new THREE.CanvasTexture(scCv); scTex.magFilter = THREE.NearestFilter; scTex.minFilter = THREE.NearestFilter;
-    const scPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.28), new THREE.MeshBasicMaterial({ map: scTex }));
-    scPlane.position.set(0.28, 0.05, 0.07); coinDoorGrp.add(scPlane);
+    const scPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.42), new THREE.MeshBasicMaterial({ map: scTex }));
+    scPlane.position.set(0, -0.26, 0.07); coinDoorGrp.add(scPlane);
     regClick(coinDoorGrp, 'coin');
 
-    // 3D LED 05:00 Timer readout on right of coin door
+    // 3D LED 05:00 Timer readout stacked neatly above the right-side coin door
     const tmCv = document.createElement('canvas'); tmCv.width = 192; tmCv.height = 64;
     const tmCtx = tmCv.getContext('2d');
     const tmTex = new THREE.CanvasTexture(tmCv); tmTex.magFilter = THREE.NearestFilter; tmTex.minFilter = THREE.NearestFilter;
-    const tmMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.26), new THREE.MeshBasicMaterial({ map: tmTex }));
-    tmMesh.position.set(1.16, -1.28, 0.31); cabRoot.add(tmMesh);
+    const tmMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.34), new THREE.MeshBasicMaterial({ map: tmTex }));
+    tmMesh.position.set(2.74, 1.24, 0.22); cabRoot.add(tmMesh);
 
-    // 3D Etched anchor point (left of coin door) for projecting clickable off-site links
-    const etchAnchor = new THREE.Object3D(); etchAnchor.position.set(-1.12, -1.34, 0.34); cabRoot.add(etchAnchor);
+    // 3D Etched anchor point stacked cleanly below the right-side coin door for off-site links
+    const etchAnchor = new THREE.Object3D(); etchAnchor.position.set(2.74, -0.96, 0.24); cabRoot.add(etchAnchor);
 
     // --- 3D WIREFRAME HAND + 3D OCCULT COIN ---
     const handRoot = new THREE.Group(); handRoot.visible = false; handRoot.scale.setScalar(1.45); cabRoot.add(handRoot);
@@ -1187,8 +1189,8 @@
       cabEtched.style.left = Math.round((_pEt.x * 0.5 + 0.5) * W) + 'px';
       cabEtched.style.top = Math.round((-_pEt.y * 0.5 + 0.5) * H) + 'px';
 
-      const _pC1 = new THREE.Vector3(-0.62, 0.39, 0.08).applyMatrix4(coinDoorGrp.matrixWorld).project(camera);
-      const _pC2 = new THREE.Vector3(0.62, -0.39, 0.08).applyMatrix4(coinDoorGrp.matrixWorld).project(camera);
+      const _pC1 = new THREE.Vector3(-0.58, 0.54, 0.08).applyMatrix4(coinDoorGrp.matrixWorld).project(camera);
+      const _pC2 = new THREE.Vector3(0.58, -0.54, 0.08).applyMatrix4(coinDoorGrp.matrixWorld).project(camera);
       const cx1 = (_pC1.x * 0.5 + 0.5) * W, cy1 = (-_pC1.y * 0.5 + 0.5) * H;
       const cx2 = (_pC2.x * 0.5 + 0.5) * W, cy2 = (-_pC2.y * 0.5 + 0.5) * H;
       const hitEl = document.getElementById('cab-coin-hit');
@@ -1546,16 +1548,17 @@
       postMat.uniforms.uSpike.value = anim.caSpike;
 
       if (portalOpen) {
-        const cabZ = window.innerWidth < 820 ? 10.6 : 8.5;
-        camPos.lerp(new THREE.Vector3(ptrX * 0.14, -0.08 - ptrY * 0.08, cabZ), Math.min(1, dt * 6.5));
-        camLook.lerp(new THREE.Vector3(0, -0.1, 3.2), Math.min(1, dt * 8));
+        const asp = Math.max(0.55, window.innerWidth / Math.max(1, window.innerHeight));
+        const cabZ = 3.38 + Math.max(5.58, 10.05 / asp);
+        camPos.lerp(new THREE.Vector3(ptrX * 0.10, -0.02 - ptrY * 0.06, cabZ), Math.min(1, dt * 6.5));
+        camLook.lerp(new THREE.Vector3(-0.04, -0.02, 3.2), Math.min(1, dt * 8));
         camera.position.copy(camPos); camera.lookAt(camLook);
         slotGlowMat.color.setHex(Math.sin(t * 7) > 0 ? 0xff2842 : 0x7a1220);
 
         if (anim.coinAnim) {
           anim.coinAnim.t += dt;
           const el = anim.coinAnim.t;
-          const sx = -0.04, sy = -1.31, sz = 0.44;
+          const sx = 2.90, sy = 0.42, sz = 0.34;
           if (el < 0.56) {
             const p = el / 0.56, ease = 1 - Math.pow(1 - p, 3);
             handRoot.position.set(sx + 1.55 * (1 - ease) + 0.12, sy - 0.85 * (1 - ease), sz + 0.55 * (1 - ease) + 0.18);
