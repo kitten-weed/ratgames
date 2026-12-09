@@ -1,4 +1,4 @@
-/* RATRNG v6.0.2 — Hierarchical Articulated Cyber-Cat Rig, Deep State-Driven Animation Suite, Target-Specific Sweet-Talk Hacking Stream, Extruded 3D //HACK & //PET, & Portrait Polish */
+/* RATRNG v6.0.4 — Hierarchical Articulated Cyber-Cat Rig, Deep State-Driven Animation Suite, Target-Specific Sweet-Talk Hacking Stream, Extruded 3D //HACK & //PET, & Portrait Polish */
 (function (root) {
   'use strict';
 
@@ -899,13 +899,30 @@
 
     fgHudGroup.add(fgHackPivot, fgPetPivot);
 
+    let fgHackBaseScale = 1.0, fgPetBaseScale = 1.0;
+    let fgHackBaseZ = -4.2, fgPetBaseZ = -4.2;
+    let hackPunch = 0, petPunch = 0, hackHover = 0, petHover = 0;
+
     function positionFgWidgets() {
       applyPortraitFraming();
       const dist = 4.2;
       const vH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * dist;
       const vW = vH * camera.aspect;
-      fgHackPivot.position.set(-vW * 0.5 + fgHackMesh.userData.totalWidth * 0.5 + 0.12, -vH * 0.34, -dist);
-      fgPetPivot.position.set(-vW * 0.5 + fgPetMesh.userData.totalWidth * 0.5 + 0.12, -vH * 0.24, -dist);
+      const hackW = Math.max(0.1, fgHackMesh.userData.totalWidth);
+      const petW = Math.max(0.1, fgPetMesh.userData.totalWidth);
+      fgHackBaseScale = Math.min(1.0, Math.max(0.55, (vW - 0.20) / hackW));
+      fgPetBaseScale = Math.min(1.0, Math.max(0.65, (vW - 0.24) / petW));
+      const scaledHackW = hackW * fgHackBaseScale;
+      const scaledPetW = petW * fgPetBaseScale;
+      const isNarrow = vW < 2.2;
+      const hackMargin = isNarrow ? Math.max(0.08, (vW - scaledHackW) * 0.5) : 0.14;
+      const petMargin = isNarrow ? Math.max(0.08, (vW - scaledPetW) * 0.5) : 0.14;
+      fgHackBaseZ = -dist;
+      fgPetBaseZ = -dist;
+      fgHackPivot.scale.setScalar(fgHackBaseScale);
+      fgPetPivot.scale.setScalar(fgPetBaseScale);
+      fgHackPivot.position.set(-vW * 0.5 + scaledHackW * 0.5 + hackMargin, -vH * 0.34, fgHackBaseZ);
+      fgPetPivot.position.set(-vW * 0.5 + scaledPetW * 0.5 + petMargin, -vH * 0.24, fgPetBaseZ);
     }
     positionFgWidgets();
     window.addEventListener('resize', positionFgWidgets);
@@ -1274,8 +1291,13 @@
     swipeLeftCue.addEventListener('click', () => { const b = document.getElementById('btn-gear'); if (b) b.click(); });
     swipeRightCue.addEventListener('click', () => { if (onOpenDaily) onOpenDaily(); });
 
-    fgHackHit.addEventListener('click', () => { setHackExpression('SWEET_TALK', 3.0); sweetLineCooldown = 1.45; pushStreamLine(nextSweetTalkLine(), 'ok'); if (onHackClick) onHackClick(); });
+    fgHackHit.addEventListener('pointerenter', () => { hackHover = 1; });
+    fgHackHit.addEventListener('pointerleave', () => { hackHover = 0; });
+    fgPetHit.addEventListener('pointerenter', () => { petHover = 1; });
+    fgPetHit.addEventListener('pointerleave', () => { petHover = 0; });
+    fgHackHit.addEventListener('click', () => { hackPunch = 1.0; setHackExpression('SWEET_TALK', 3.0); sweetLineCooldown = 1.45; pushStreamLine(nextSweetTalkLine(), 'ok'); if (onHackClick) onHackClick(); });
     fgPetHit.addEventListener('click', () => {
+      petPunch = 1.0;
       const open = petDrawer.classList.toggle('open');
       if (open) renderPetDrawer();
     });
@@ -1300,7 +1322,17 @@
         petDrawer.classList.remove('open');
         const dc = document.getElementById('drawer-close'); if (dc) dc.click();
       } else if (k === ' ' || k === 'enter') {
-        if (!petDrawer.classList.contains('open')) { e.preventDefault(); fgHackHit.click(); }
+        const tutEl = document.getElementById('tut-overlay');
+        if (tutEl && tutEl.classList.contains('open')) { e.preventDefault(); tutEl.click(); return; }
+        const drawerEl = document.getElementById('drawer');
+        const evModalEl = document.getElementById('event-modal');
+        const unlockEl = document.getElementById('unlock-black');
+        const blocked = petDrawer.classList.contains('open') ||
+          (drawerEl && drawerEl.classList.contains('open')) ||
+          (evModalEl && evModalEl.classList.contains('open')) ||
+          (unlockEl && unlockEl.classList.contains('open')) ||
+          Boolean(cutscene);
+        if (!blocked) { e.preventDefault(); fgHackHit.click(); }
       } else if (k === 'p' && fgPetHit.style.display !== 'none') {
         fgPetHit.click();
       } else if (k === 'g' && !swipeLeftCue.classList.contains('hidden')) {
@@ -1679,13 +1711,21 @@
         });
       }
 
-      // Clean ~10deg 3D text oscillation (0.175 rad)
+      // Clean ~10deg 3D text oscillation (0.175 rad) + tactile spring recoil on hover/click
       const deg10 = 0.175;
-      fgHackPivot.rotation.y = 0.24 + Math.sin(t * 1.35) * deg10;
-      fgHackPivot.rotation.x = -0.10 + Math.cos(t * 1.05) * (deg10 * 0.45);
+      hackPunch = Math.max(0, hackPunch - dt * 5.2);
+      petPunch = Math.max(0, petPunch - dt * 5.2);
+      const hEase = hackPunch * hackPunch;
+      const pEase = petPunch * petPunch;
+      fgHackPivot.rotation.y = 0.24 + Math.sin(t * 1.35) * deg10 + hEase * 0.14;
+      fgHackPivot.rotation.x = -0.10 + Math.cos(t * 1.05) * (deg10 * 0.45) - hEase * 0.12;
+      fgHackPivot.scale.setScalar(fgHackBaseScale * (1.0 + hackHover * 0.045 - hEase * 0.095));
+      fgHackPivot.position.z = fgHackBaseZ - hEase * 0.16 + hackHover * 0.06;
       if (fgPetPivot.visible) {
-        fgPetPivot.rotation.y = 0.24 + Math.sin(t * 1.6 + 0.9) * deg10;
-        fgPetPivot.rotation.x = -0.10 + Math.cos(t * 1.2 + 0.5) * (deg10 * 0.45);
+        fgPetPivot.rotation.y = 0.24 + Math.sin(t * 1.6 + 0.9) * deg10 + pEase * 0.14;
+        fgPetPivot.rotation.x = -0.10 + Math.cos(t * 1.2 + 0.5) * (deg10 * 0.45) - pEase * 0.12;
+        fgPetPivot.scale.setScalar(fgPetBaseScale * (1.0 + petHover * 0.045 - pEase * 0.095));
+        fgPetPivot.position.z = fgPetBaseZ - pEase * 0.14 + petHover * 0.05;
       }
 
       if (petTrickCooldown > 0) petTrickCooldown = Math.max(0, petTrickCooldown - dt);
@@ -1743,7 +1783,8 @@
         camera.position.set(0.25 * pull, baseY + 0.85 * pull, baseZ + 2.6 * pull);
         camera.lookAt(0.25 * pull, (isPortrait ? -0.15 : 0.10) + 0.20 * pull, -1.8);
 
-        const runPhase = p < 0.62 ? Math.min(1, Math.max(0, (p - 0.06) / 0.42)) : Math.max(0, 1 - (p - 0.68) / 0.28);
+        const rawPhase = p < 0.62 ? Math.min(1, Math.max(0, (p - 0.06) / 0.42)) : Math.max(0, 1 - (p - 0.68) / 0.28);
+        const runPhase = rawPhase * rawPhase * (3 - 2 * rawPhase);
         dollRig.position.x = savedCampPos.x + (0.18 - savedCampPos.x) * runPhase;
         dollRig.position.z = savedCampPos.z + (-0.85 - savedCampPos.z) * runPhase;
         // Energetic run-hop while moving toward mentor

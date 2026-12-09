@@ -6,6 +6,7 @@
   <title>ratgames</title>
   <meta name="theme-color" content="#010103" />
   <script src="./apps/b3ll/vendor/three.min.js"></script>
+  <script>if (typeof window.THREE === "undefined") { document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>'); }</script>
   <style>
     :root {
       --bg: #010103;
@@ -70,15 +71,17 @@
     .ibtn.gold:hover { background: var(--gold); color: #090704; }
 
     .stamp {
-      position: absolute; z-index: 14; transform: translate(-50%, 8px) scale(0.94);
-      pointer-events: none; background: transparent; border: none; padding: 0;
+      position: absolute; z-index: 14; transform: translate(-50%, 0) scale(0.94);
+      pointer-events: auto; cursor: pointer; background: transparent; border: none; padding: 2px 6px;
       font-family: 'Press Start 2P', 'Courier New', monospace;
-      font-size: clamp(14px, 1.6vw, 19px); font-weight: 900; letter-spacing: 0.06em;
-      color: #ffffff; white-space: nowrap; opacity: 0;
+      font-size: clamp(12px, 1.45vw, 18px); font-weight: 900; letter-spacing: 0.06em;
+      color: #ffffff; white-space: nowrap; opacity: 0.86;
       text-shadow: 2px 2px 0 #020204, 4px 4px 0 #ff1e38, -2px -2px 0 #020204, 2px -2px 0 #020204, -2px 2px 0 #020204;
       transition: opacity 0.16s ease, transform 0.16s ease;
     }
-    .stamp.hover-show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    .stamp:hover, .stamp.hover-show { opacity: 1; transform: translate(-50%, -2px) scale(1.04); }
+    #stage.portal-active .stamp, #stage.cutscene .stamp { opacity: 0 !important; pointer-events: none !important; }
+    [hidden] { display: none !important; }
 
     #tile-grid-lines {
       pointer-events: none; position: absolute; inset: 48px 16px 52px 16px; z-index: 5;
@@ -132,6 +135,58 @@
       pointer-events: none; display: none;
     }
     #portal-overlay.open { display: block; }
+    #portal-overlay.app-mode {
+      z-index: 42;
+      background: #04050a;
+      pointer-events: auto;
+    }
+    #app-bezel-bar {
+      display: none;
+      position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 44;
+      background: linear-gradient(180deg, #0d1018 0%, #07080e 100%);
+      border-bottom: 1px solid rgba(255, 30, 56, 0.55);
+      padding: 0 10px;
+      align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: auto;
+    }
+    #portal-overlay.app-mode #app-bezel-bar { display: flex; }
+    #portal-overlay.app-mode #cab-eject,
+    #portal-overlay.app-mode #cab-coin-hit,
+    #portal-overlay.app-mode #cab-etched-links { display: none !important; }
+    .bezel-left { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    #app-exit-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #ff1e38; color: #ffffff;
+      border: 1px solid #ff6b7d; border-radius: 3px;
+      padding: 5px 11px;
+      font-family: 'Press Start 2P', 'Courier New', monospace;
+      font-size: 10px; font-weight: 900; letter-spacing: 0.1em;
+      cursor: pointer; text-shadow: 1px 1px 0 rgba(0,0,0,0.45);
+      box-shadow: 0 0 12px rgba(255, 30, 56, 0.45);
+      transition: background 0.12s, transform 0.1s;
+    }
+    #app-exit-btn:hover { background: #ff3b52; transform: translateY(-1px); }
+    #app-bezel-title {
+      font-family: 'Press Start 2P', 'Courier New', monospace;
+      font-size: 9px; letter-spacing: 0.14em; color: #eceef2;
+      white-space: nowrap; opacity: 0.92;
+    }
+    #app-bezel-links {
+      display: flex; align-items: center; gap: 6px;
+      overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
+      max-width: 65vw;
+    }
+    #app-bezel-links::-webkit-scrollbar { display: none; }
+    .bezel-link {
+      flex-shrink: 0;
+      padding: 4px 8px; border-radius: 3px;
+      font-family: var(--font); font-size: 11px; letter-spacing: 0.08em;
+      text-decoration: none; text-transform: uppercase;
+      color: #e2e6ee; background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(236, 238, 242, 0.24);
+      white-space: nowrap; transition: all 0.12s;
+    }
+    .bezel-link:hover { color: #ffffff; border-color: #ff1e38; background: rgba(255, 30, 56, 0.22); }
     #cab-coin-hit {
       position: absolute; z-index: 27; pointer-events: auto; cursor: pointer;
       transform: translate(-50%, -50%); background: transparent; border: 1px solid transparent;
@@ -140,22 +195,49 @@
     #cab-coin-hit:hover { border-color: rgba(255,30,56,0.65); box-shadow: 0 0 18px rgba(255,30,56,0.35); }
     #cab-eject {
       position: absolute; top: 14px; right: 16px; z-index: 32; pointer-events: auto;
-      background: rgba(5,6,9,0.92); color: #eceef2; border: 1px solid #ff1e38;
-      padding: 6px 12px; font-family: 'Press Start 2P', monospace; font-size: 9px;
-      letter-spacing: 0.1em; cursor: pointer;
+      background: #ff1e38; color: #ffffff; border: 1px solid #ff6b7d; border-radius: 3px;
+      padding: 7px 13px; font-family: 'Press Start 2P', monospace; font-size: 10px;
+      letter-spacing: 0.1em; cursor: pointer; box-shadow: 0 0 14px rgba(255,30,56,0.45);
     }
-    #cab-eject:hover { background: #ff1e38; color: #050609; }
+    #cab-eject:hover { background: #ff3b52; color: #ffffff; }
     #crt-screen-slot {
       position: absolute; z-index: 22; overflow: hidden; border-radius: 6px;
       background: #020305; pointer-events: none; display: none;
       box-shadow: inset 0 0 24px rgba(0,0,0,0.9);
     }
     #crt-screen-slot.live { display: block; pointer-events: auto; }
+    #portal-overlay.app-mode #crt-screen-slot.live {
+      left: 8px !important; right: 8px !important;
+      top: 44px !important; bottom: 8px !important;
+      width: auto !important; height: auto !important;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 30, 56, 0.35);
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.85);
+    }
     iframe#app-frame { width: 100%; height: 100%; border: none; display: block; background: #020305; }
     #cab-etched-links {
       position: absolute; z-index: 26; pointer-events: none;
       display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
       transform: translate(-50%, -50%);
+    }
+    @media (max-width: 768px) {
+      #stage { height: 100dvh; }
+      #top-bar { padding: 8px 8px; }
+      #ratgames-logo { font-size: 4.2px; }
+      .top-right { gap: 4px; }
+      .ibtn { padding: 4px 5px; font-size: 10px; letter-spacing: 0.03em; }
+      #app-bezel-bar { height: 36px; padding: 0 6px; gap: 6px; }
+      #app-exit-btn { padding: 4px 8px; font-size: 9px; letter-spacing: 0.06em; }
+      #app-bezel-title { display: none; }
+      #app-bezel-links { max-width: calc(100vw - 92px); gap: 4px; }
+      .bezel-link { padding: 3px 6px; font-size: 10px; letter-spacing: 0.04em; }
+      #portal-overlay.app-mode #crt-screen-slot.live {
+        left: 0 !important; right: 0 !important;
+        top: 36px !important; bottom: 0 !important;
+        width: 100vw !important; height: calc(100dvh - 36px) !important;
+        border-radius: 0 !important; border: none !important;
+        box-shadow: none !important;
+      }
     }
     .etched-link {
       pointer-events: auto; padding: 3px 7px; font-family: var(--font); font-size: 10px;
@@ -247,10 +329,13 @@
       </div>
     </header>
 
+    <button id="st-br3w" class="stamp" type="button" data-id="br3w">BR3W</button>
     <button id="st-b3ll" class="stamp" type="button" data-id="b3ll">B3LL</button>
     <button id="st-ratrng" class="stamp" type="button" data-id="ratrng">RATRNG</button>
     <button id="st-liberos" class="stamp" type="button" data-id="liberos">LIBER.OS</button>
     <button id="st-mystic" class="stamp" type="button" data-id="mystic">AI SAFETY</button>
+    <!-- SHELVED: Circe web stream trigger (set ENABLE_CIRCE_STREAM = true to restore) -->
+    <button id="st-circe" class="stamp" type="button" data-id="circe" hidden aria-hidden="true" style="display:none;">CIRCE</button>
     <button id="st-mail" class="stamp" type="button" data-id="mail">CONTACT</button>
 
     <div id="bar-top" class="cinema-bar"></div>
@@ -259,12 +344,45 @@
     <div id="cutscene-flash"></div>
 
     <div id="portal-overlay">
-      <button id="cab-eject" type="button">[ EJECT × ]</button>
+      <div id="app-bezel-bar">
+        <div class="bezel-left">
+          <button id="app-exit-btn" type="button" aria-label="Exit application">✕ EXIT</button>
+          <span id="app-bezel-title"></span>
+        </div>
+        <div id="app-bezel-links"></div>
+      </div>
+      <button id="cab-eject" type="button">✕ EXIT</button>
       <div id="crt-screen-slot">
         <iframe id="app-frame" title="Application" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-presentation" allow="microphone; autoplay; fullscreen; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
       <div id="cab-etched-links"></div>
       <button id="cab-coin-hit" type="button" aria-label="Insert occult coin" title="click to play"></button>
+    </div>
+
+    <!-- SHELVED: Circe Live Observatory modal (set ENABLE_CIRCE_STREAM = true to restore) -->
+    <div id="circe-pop" class="pop" hidden aria-hidden="true" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(540px,92vw);max-height:78vh;overflow:auto;z-index:45;display:none;background:rgba(10,12,20,0.95);border:1px solid #f5c542;box-shadow:0 0 28px rgba(245,197,66,0.28);padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e2e8f0;border-radius:4px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(245,197,66,0.28);padding-bottom:8px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="circe-dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;"></span>
+          <strong style="color:#f5c542;letter-spacing:0.12em;font-size:13px;">CIRCE // LIVE NEURO-SYMBOLIC BRAIN</strong>
+        </div>
+        <button id="circe-close" type="button" style="background:none;border:1px solid #475569;color:#cbd5e1;cursor:pointer;padding:2px 8px;font-family:inherit;font-size:11px;">[×]</button>
+      </div>
+      <div id="circe-status-bar" style="font-size:11px;color:#94a3b8;margin-bottom:10px;">Connecting...</div>
+      <div id="circe-offline-msg" style="display:none;padding:28px 14px;text-align:center;border:1px dashed rgba(148,163,184,0.35);color:#cbd5e1;font-size:14px;letter-spacing:0.06em;">
+        Circe is offline, visit later
+      </div>
+      <div id="circe-live-body" style="display:none;">
+        <div id="circe-metrics" style="display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:#67e8f9;margin-bottom:10px;"></div>
+        <div id="circe-feed" style="max-height:42vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:12px;line-height:1.45;"></div>
+        <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+          <a id="circe-public-link" href="#" target="_blank" rel="noopener" style="color:#f5c542;text-decoration:none;border:1px solid rgba(245,197,66,0.45);padding:4px 10px;font-size:11px;letter-spacing:0.08em;">OPEN FULL OBSERVATORY ↗</a>
+        </div>
+      </div>
+      <div style="margin-top:12px;border-top:1px solid rgba(148,163,184,0.2);padding-top:8px;display:flex;gap:6px;align-items:center;">
+        <input id="circe-url-in" type="text" placeholder="Optional custom relay URL (blank = GitHub Pages stream)" style="flex:1;background:#0f172a;border:1px solid #334155;color:#e2e8f0;padding:4px 8px;font-family:inherit;font-size:11px;" />
+        <button id="circe-url-save" type="button" style="background:#1e293b;border:1px solid #f5c542;color:#f5c542;cursor:pointer;padding:4px 10px;font-family:inherit;font-size:11px;">LINK</button>
+      </div>
     </div>
 
     <div id="budget-pop">
@@ -304,11 +422,16 @@
 
 
   <script>
+  // Feature flag: flip to true to restore the 5-icon Pentagon layout, 3D Circe icon, and live stream observatory
+  const ENABLE_CIRCE_STREAM = false;
+
   (function () {
     'use strict';
 
     async function resolveAppUrl(id) {
-      return id === 'ratrng' ? './apps/ratrng/index.html' : './apps/b3ll/index.html';
+      if (id === 'ratrng') return './apps/ratrng/index.html';
+      if (id === 'br3w') return './apps/br3w/index.html';
+      return './apps/b3ll/index.html';
     }
 
     const Synth = (function () {
@@ -345,6 +468,10 @@
           tone(90, 42, 0.65, 'sawtooth', 0.06, 0.68);
         },
         liberosCutscene: () => [261.63, 329.63, 392, 493.88, 587.33].forEach((f, i) => tone(f, f * 1.01, 0.95, 'sine', 0.04, i * 0.14)),
+        br3wCutscene: () => {
+          [293.66, 369.99, 440, 587.33, 739.99].forEach((f, i) => tone(f, f * 1.04, 0.42, 'triangle', 0.045, i * 0.09));
+          tone(146.83, 293.66, 0.55, 'sine', 0.05, 0.15);
+        },
         mail: () => { tone(587.33, 880, 0.12, 'triangle', 0.05, 0); tone(880, 1174.66, 0.14, 'sine', 0.04, 0.06); },
         coinDrop: () => {
           tone(1860, 2480, 0.09, 'sine', 0.055, 0);
@@ -734,6 +861,104 @@
     const mailLetter = prim(mailRoot, new THREE.BoxGeometry(0.66, 0.36, 0.03), M.goldTrim, null, [0, 0.04, 0.01]);
     regClick(mailRoot, 'mail');
 
+    // Top Pentagon Icon: Custom Low-Poly PSX Cast-Iron Witch Cauldron (br3w)
+    // Crimson wireframe rim/overlay, glowing bubbling broth, orbiting red wireframe round glasses & floating Psi prism charm
+    const br3wRoot = new THREE.Group(); scene.add(br3wRoot);
+    const br3wBrothMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x16a38a, emissiveIntensity: 0.95, flatShading: true, roughness: 0.22 });
+    const br3wBubbleMint = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
+    const br3wBubbleRed = new THREE.MeshBasicMaterial({ color: 0xff1f4b });
+    const br3wWireRed = new THREE.MeshBasicMaterial({ color: 0xff1e38, wireframe: true, transparent: true, opacity: 0.85 });
+    const br3wWireRim = new THREE.MeshBasicMaterial({ color: 0xff1e38, wireframe: true, transparent: true, opacity: 0.65 });
+    // Octagonal occult pedestal + 3 chunky cast-iron tripod legs
+    prim(br3wRoot, new THREE.CylinderGeometry(0.86, 0.96, 0.12, 8), M.obsidian, M.eRed, [0, -0.82, 0]);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+      prim(br3wRoot, new THREE.CylinderGeometry(0.085, 0.055, 0.28, 5), M.obsidian, M.eRed, [Math.cos(a) * 0.46, -0.64, Math.sin(a) * 0.46], [Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22]);
+    }
+    // Sculpted low-poly PSX cast-iron cauldron body (LatheGeometry with crimson wireframe edges)
+    const cauldronPts = [
+      new THREE.Vector2(0.01, -0.58),
+      new THREE.Vector2(0.46, -0.56),
+      new THREE.Vector2(0.74, -0.34),
+      new THREE.Vector2(0.82, -0.04),
+      new THREE.Vector2(0.70, 0.24),
+      new THREE.Vector2(0.58, 0.40),
+      new THREE.Vector2(0.70, 0.48),
+      new THREE.Vector2(0.72, 0.54),
+      new THREE.Vector2(0.60, 0.54),
+      new THREE.Vector2(0.52, 0.38)
+    ];
+    prim(br3wRoot, new THREE.LatheGeometry(cauldronPts, 10), M.obsidian, M.eRed, [0, 0, 0]);
+    // Crisp crimson wireframe rim highlight + side iron handles
+    const br3wRim = prim(br3wRoot, new THREE.TorusGeometry(0.66, 0.04, 6, 10), M.crimson, M.eRed, [0, 0.51, 0], [Math.PI / 2, 0, 0]);
+    prim(br3wRoot, new THREE.TorusGeometry(0.14, 0.03, 5, 8), M.obsidian, M.eRed, [-0.80, 0.06, 0], [0, 0, 0.18]);
+    prim(br3wRoot, new THREE.TorusGeometry(0.14, 0.03, 5, 8), M.obsidian, M.eRed, [0.80, 0.06, 0], [0, 0, -0.18]);
+    // Outer crimson wireframe aura ring around cauldron belly
+    const br3wAura = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.018, 5, 16), br3wWireRim);
+    br3wAura.position.set(0, -0.02, 0);
+    br3wAura.rotation.x = 1.24;
+    br3wRoot.add(br3wAura);
+    // Glowing bubbling broth surface + animated bubbles
+    const br3wBroth = prim(br3wRoot, new THREE.CylinderGeometry(0.56, 0.52, 0.06, 10), br3wBrothMat, M.eGreen, [0, 0.41, 0]);
+    const br3wBubbles = [];
+    [
+      { x: -0.22, z: 0.14, r: 0.075, ph: 0.0, sp: 2.3, mat: br3wBubbleMint },
+      { x: 0.24,  z: 0.10, r: 0.065, ph: 1.4, sp: 2.7, mat: br3wBubbleRed },
+      { x: 0.02,  z: -0.22, r: 0.08, ph: 2.8, sp: 2.1, mat: br3wBubbleMint },
+      { x: -0.14, z: -0.12, r: 0.055, ph: 4.1, sp: 3.1, mat: br3wBubbleMint },
+      { x: 0.16,  z: -0.14, r: 0.06, ph: 5.2, sp: 2.5, mat: br3wBubbleRed }
+    ].forEach((b) => {
+      const m = prim(br3wRoot, new THREE.IcosahedronGeometry(b.r, 0), b.mat, null, [b.x, 0.48, b.z]);
+      br3wBubbles.push({ m, b });
+    });
+    // Orbiting red wireframe round glasses
+    const br3wGlassesOrbit = new THREE.Group();
+    br3wGlassesOrbit.position.set(0, 0.42, 0);
+    br3wRoot.add(br3wGlassesOrbit);
+    const br3wGlasses = new THREE.Group();
+    br3wGlasses.position.set(0.86, 0.16, 0.34);
+    br3wGlasses.rotation.y = -0.35;
+    br3wGlasses.add(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 5, 12), br3wWireRed));
+    const glL = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 5, 12), br3wWireRed);
+    glL.position.set(-0.18, 0, 0);
+    const glR = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 5, 12), br3wWireRed);
+    glR.position.set(0.18, 0, 0);
+    br3wGlasses.remove(br3wGlasses.children[0]);
+    br3wGlasses.add(glL, glR);
+    prim(br3wGlasses, new THREE.BoxGeometry(0.08, 0.022, 0.022), M.crimson, null, [0, 0.02, 0]);
+    prim(br3wGlasses, new THREE.BoxGeometry(0.022, 0.022, 0.22), M.crimson, null, [-0.33, 0.01, -0.11]);
+    prim(br3wGlasses, new THREE.BoxGeometry(0.022, 0.022, 0.22), M.crimson, null, [0.33, 0.01, -0.11]);
+    br3wGlassesOrbit.add(br3wGlasses);
+    // Floating Psi (Ψ) prism charm above the cauldron
+    const br3wPsi = new THREE.Group();
+    br3wPsi.position.set(0, 1.02, 0);
+    prim(br3wPsi, new THREE.BoxGeometry(0.052, 0.38, 0.052), M.crimson, M.eGold, [0, 0, 0]);
+    prim(br3wPsi, new THREE.BoxGeometry(0.26, 0.044, 0.044), M.crimson, M.eGold, [0, -0.02, 0]);
+    prim(br3wPsi, new THREE.BoxGeometry(0.044, 0.20, 0.044), M.crimson, M.eGold, [-0.14, 0.08, 0], [0, 0, 0.22]);
+    prim(br3wPsi, new THREE.BoxGeometry(0.044, 0.20, 0.044), M.crimson, M.eGold, [0.14, 0.08, 0], [0, 0, -0.22]);
+    prim(br3wPsi, new THREE.OctahedronGeometry(0.11, 0), br3wBrothMat, null, [0, 0.04, 0]);
+    br3wPsi.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.30, 0), br3wWireRed));
+    br3wRoot.add(br3wPsi);
+    regClick(br3wRoot, 'br3w');
+
+    // SHELVED: Low-Poly Clickable 3D Circe (set ENABLE_CIRCE_STREAM = true to restore)
+    const circeRoot = new THREE.Group(); scene.add(circeRoot);
+    const circeGoldMat = new THREE.MeshStandardMaterial({ color: 0xf5c542, flatShading: true, roughness: 0.42, metalness: 0.35, emissive: 0x3b2606 });
+    const circeVioletMat = new THREE.MeshStandardMaterial({ color: 0x9b5de5, flatShading: true, roughness: 0.48, metalness: 0.28, emissive: 0x1e0b36 });
+    const circeCyanMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, wireframe: true });
+    prim(circeRoot, new THREE.IcosahedronGeometry(0.42, 0), circeGoldMat, M.eGold, [0, 0.24, 0]);
+    prim(circeRoot, new THREE.ConeGeometry(0.14, 0.36, 4), circeGoldMat, null, [-0.24, 0.66, 0.02], [0.08, 0.2, 0.34]);
+    prim(circeRoot, new THREE.ConeGeometry(0.14, 0.36, 4), circeGoldMat, null, [0.24, 0.66, 0.02], [0.08, -0.2, -0.34]);
+    prim(circeRoot, new THREE.BoxGeometry(0.11, 0.055, 0.06), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }), null, [-0.13, 0.26, 0.37]);
+    prim(circeRoot, new THREE.BoxGeometry(0.11, 0.055, 0.06), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }), null, [0.13, 0.26, 0.37]);
+    prim(circeRoot, new THREE.CylinderGeometry(0.22, 0.44, 0.56, 6), circeVioletMat, M.eGold, [0, -0.34, 0]);
+    const circeCore = prim(circeRoot, new THREE.OctahedronGeometry(0.15, 0), new THREE.MeshBasicMaterial({ color: 0x34d399 }), null, [0, -0.26, 0.32]);
+    const circeHalo = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.028, 5, 10), circeCyanMat);
+    circeHalo.rotation.x = Math.PI * 0.38;
+    circeRoot.add(circeHalo);
+    circeRoot.visible = ENABLE_CIRCE_STREAM;
+    if (ENABLE_CIRCE_STREAM) regClick(circeRoot, 'circe');
+
     const hearthRoot = new THREE.Group(); hearthRoot.position.set(0, -2.62, 2.35); scene.add(hearthRoot);
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * Math.PI * 2;
@@ -761,26 +986,42 @@
     regClick(hearthRoot, 'hearth');
 
     let tiledMode = true;
-    const targetSlots = { b3ll: new THREE.Vector3(), ratrng: new THREE.Vector3(), liberos: new THREE.Vector3(), mystic: new THREE.Vector3(), mail: new THREE.Vector3() };
+    const targetSlots = { br3w: new THREE.Vector3(), b3ll: new THREE.Vector3(), ratrng: new THREE.Vector3(), liberos: new THREE.Vector3(), mystic: new THREE.Vector3(), circe: new THREE.Vector3(), mail: new THREE.Vector3() };
 
     function computeSlotTargets() {
       const w = window.innerWidth, narrow = w < 820;
       if (tiledMode) {
-        const tx = narrow ? 1.52 : 1.92, tyTop = narrow ? 1.06 : 0.98, tyBot = narrow ? -1.14 : -1.04;
-        targetSlots.b3ll.set(-tx, tyTop, 0.3); targetSlots.ratrng.set(tx, tyTop, 0.3);
-        targetSlots.liberos.set(-tx, tyBot, 0.4); targetSlots.mystic.set(tx, tyBot, 0.4);
-        wideCamPos.set(0, 0.02, narrow ? 11.2 : 9.1); wideCamLook.set(0, -0.08, 0);
+        // Balanced 5-vertex Regular Pentagon with br3w at the top apex and 3D contact mail centered
+        const rx = narrow ? 2.02 : 2.68, ry = narrow ? 2.15 : 1.72, cy = narrow ? 0.16 : 0.08;
+        const pVert = (k) => {
+          const a = Math.PI / 2 - (k * Math.PI * 2) / 5;
+          return [Math.cos(a) * rx, cy + Math.sin(a) * ry, k === 0 ? 0.45 : 0.32];
+        };
+        const [cx0, cy0, cz0] = pVert(0); targetSlots.br3w.set(cx0, cy0, cz0);
+        const [cx1, cy1, cz1] = pVert(1); targetSlots.ratrng.set(cx1, cy1, cz1);
+        const [cx2, cy2, cz2] = pVert(2); targetSlots.mystic.set(cx2, cy2, cz2);
+        const [cx3, cy3, cz3] = pVert(3); targetSlots.liberos.set(cx3, cy3, cz3);
+        const [cx4, cy4, cz4] = pVert(4); targetSlots.b3ll.set(cx4, cy4, cz4);
+        if (ENABLE_CIRCE_STREAM) targetSlots.circe.set(0, cy + 0.06, 0.55);
+        targetSlots.mail.set(0, cy - 0.18, 0.55);
+        wideCamPos.set(0, 0.06, narrow ? 14.6 : 10.4); wideCamLook.set(0, 0.02, 0);
       } else {
-        const outerX = narrow ? 2.85 : 3.72, innerX = narrow ? 0.96 : 1.24;
-        targetSlots.b3ll.set(-outerX, -0.52, 0.55); targetSlots.ratrng.set(-innerX, -0.56, -0.1);
-        targetSlots.liberos.set(innerX, -0.56, -0.1); targetSlots.mystic.set(outerX, -0.52, 0.55);
-        wideCamPos.set(0, 0.62, narrow ? 13.0 : 10.2); wideCamLook.set(0, -0.52, 0);
+        const step = narrow ? 1.42 : 1.98;
+        targetSlots.b3ll.set(-step * 2, -0.52, 0.45);
+        targetSlots.ratrng.set(-step, -0.56, 0.05);
+        targetSlots.br3w.set(0, -0.42, 0.35);
+        targetSlots.liberos.set(step, -0.56, 0.05);
+        targetSlots.mystic.set(step * 2, -0.52, 0.45);
+        if (ENABLE_CIRCE_STREAM) targetSlots.circe.set(0, 0.92, 0.45);
+        targetSlots.mail.set(0, narrow ? 1.95 : 1.78, 0.45);
+        wideCamPos.set(0, 0.52, narrow ? 14.8 : 11.2); wideCamLook.set(0, -0.18, 0);
       }
     }
 
     function positionMailInCorner() {
-      const ndc = new THREE.Vector3(-0.86, -0.82, 0.5).unproject(camera);
-      targetSlots.mail.copy(camera.position).add(ndc.sub(camera.position).normalize().multiplyScalar(6.2));
+      const narrow = window.innerWidth < 820;
+      if (tiledMode) targetSlots.mail.set(0, (narrow ? 0.16 : 0.08) - 0.18, 0.55);
+      else targetSlots.mail.set(0, narrow ? 1.95 : 1.78, 0.45);
     }
 
     function layoutViewport() {
@@ -1057,36 +1298,47 @@
     }
 
     const CUTSCENE_META = {
+      br3w: {
+        dur: 0.72, glyph: 'B R 3 W', flash: '#ff1f4b', label: 'BR3W',
+        side: 0x1a0e22, trim: 0xff1f4b, accent: '#ff1f4b',
+        requireCoin: false,
+        links: [
+          { text: 'PAGE ↗', href: 'https://kitten-weed.github.io/br3w/' },
+          { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/br3w' }
+        ]
+      },
       b3ll: {
-        dur: 1.45, glyph: 'B 3 L L', flash: '#f4b4e6', label: 'B3LL',
+        dur: 0.72, glyph: 'B 3 L L', flash: '#f4b4e6', label: 'B3LL',
         side: 0x3b2130, trim: 0xc89b54, accent: '#f4b4e6',
+        requireCoin: false,
         links: [
           { text: 'ITCH.IO ↗', href: 'https://kittenweed.itch.io/b3ll' },
-          { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/b3ll' },
-          { text: 'RELEASES ↗', href: 'https://github.com/kitten-weed/b3ll/releases' }
+          { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/b3ll' }
         ]
       },
       ratrng: {
-        dur: 1.45, glyph: 'R A T R N G', flash: '#ff1e38', label: 'RATRNG',
+        dur: 0.72, glyph: 'R A T R N G', flash: '#ff1e38', label: 'RATRNG',
         side: 0x262936, trim: 0xff1e38, accent: '#ff3850',
+        requireCoin: false,
         links: [
-          { text: 'APK ACCESS ↗', href: 'https://groups.google.com/g/ratgamestesting' },
           { text: 'ITCH.IO ↗', href: 'https://kittenweed.itch.io/ratrng' },
           { text: 'PLAY TEST ↗', href: 'https://play.google.com/apps/internaltest/4699103975528557393' },
           { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/ratrng' }
         ]
       },
       liberos: {
-        dur: 1.55, glyph: 'L I B E R . O S', flash: '#f5c542', label: 'LIBER.OS',
+        dur: 0.78, glyph: 'L I B E R . O S', flash: '#f5c542', label: 'LIBER.OS',
         side: 0x9b9078, trim: 0x5b4d37, accent: '#f5c542',
+        requireCoin: false,
         links: [
-          { text: 'OPEN LIVE ↗', href: 'https://kitten-weed.github.io/LiberOS/' },
+          { text: 'LIVE ↗', href: 'https://kitten-weed.github.io/LiberOS/' },
           { text: 'GITHUB ↗', href: 'https://github.com/kitten-weed/LiberOS' }
         ]
       },
       ai_align: {
         dur: 1.35, glyph: 'A I   A L I G N M E N T', flash: '#4dff9e', label: 'AI ALIGNMENT // BENCH',
         side: 0x162420, trim: 0x4dff9e, accent: '#4dff9e',
+        requireCoin: true,
         embedUrl: 'https://www.youtube.com/embed/wNYc_ZPE_Jg?autoplay=1&rel=0',
         links: [
           { text: 'YOUTUBE ↗', href: 'https://youtu.be/wNYc_ZPE_Jg' }
@@ -1095,6 +1347,7 @@
       ai_edu: {
         dur: 1.35, glyph: 'A I   E D U C A T I O N', flash: '#38bdf8', label: 'AI EDUCATION',
         side: 0x142030, trim: 0x38bdf8, accent: '#38bdf8',
+        requireCoin: true,
         embedUrl: 'https://www.youtube.com/embed/xOwlcL3Xr-I?autoplay=1&rel=0',
         links: [
           { text: 'YOUTUBE ↗', href: 'https://youtu.be/xOwlcL3Xr-I' }
@@ -1156,11 +1409,17 @@
       }, 1000);
     }
 
+    let portalUsesCoinGate = false;
+    const appBezelTitle = document.getElementById('app-bezel-title');
+    const appBezelLinks = document.getElementById('app-bezel-links');
+    const appExitBtn = document.getElementById('app-exit-btn');
+
     async function bootArcadeApp() {
       if (!portalOpen || !activeCabId) return;
       crtSlotEl.classList.add('live');
-      const _m = CUTSCENE_META[activeCabId]; appFrame.src = (_m && _m.embedUrl) ? _m.embedUrl : (activeCabId === 'liberos' ? 'https://kitten-weed.github.io/LiberOS/' : await resolveAppUrl(activeCabId));
-      startFiveMinTimer();
+      const _m = CUTSCENE_META[activeCabId];
+      appFrame.src = (_m && _m.embedUrl) ? _m.embedUrl : (activeCabId === 'liberos' ? 'https://kitten-weed.github.io/LiberOS/' : await resolveAppUrl(activeCabId));
+      if (portalUsesCoinGate) startFiveMinTimer();
     }
 
     function triggerCoinInsert() {
@@ -1173,7 +1432,7 @@
 
     const _pTL = new THREE.Vector3(), _pBR = new THREE.Vector3(), _pEt = new THREE.Vector3();
     function syncCabinetOverlay() {
-      if (!portalOpen) return;
+      if (!portalOpen || !portalUsesCoinGate) return;
       const W = window.innerWidth, H = window.innerHeight;
       cabRoot.updateMatrixWorld(true);
       _pTL.set(-scrW * 0.5, scrH * 0.5, 0.01).applyMatrix4(scrMesh.matrixWorld).project(camera);
@@ -1212,41 +1471,53 @@
     function launchPortal(id) {
       const meta = CUTSCENE_META[id];
       activeCabId = id; portalOpen = true; anim.coinAnim = null;
+      portalUsesCoinGate = Boolean(meta.requireCoin);
       stopCabTimer();
-      cabSideMat.color.setHex(meta.side);
-      cabTrimMat.color.setHex(meta.trim);
-      wfMat.color.set(meta.accent);
-      cabLight.color.set(meta.accent);
-      drawMarquee(meta.label, meta.accent);
-      drawStandbyScreen('INSERT COIN', '25c · 05:00', meta.accent);
 
-      cabEtched.innerHTML = '';
-      meta.links.forEach((lk) => {
-        const a = document.createElement('a');
-        a.className = 'etched-link';
-        a.textContent = lk.text;
-        if (lk.redeem) {
-          const rd = getPlayRedeemUrl();
-          a.href = rd.url;
-          a.target = '_blank'; a.rel = 'noopener noreferrer';
-          a.title = 'Redeem code: ' + rd.code;
-          a.addEventListener('click', () => {
-            const cur = getPlayRedeemUrl();
-            a.href = cur.url;
-            if (navigator.clipboard) navigator.clipboard.writeText(cur.code).catch(() => {});
-          });
-        } else {
-          a.href = lk.href;
-          if (lk.download) a.setAttribute('download', lk.download);
-          else { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-        }
-        cabEtched.appendChild(a);
-      });
-
-      bellRoot.visible = ratRoot.visible = libRoot.visible = mysRoot.visible = false;
-      cabRoot.visible = true;
+      br3wRoot.visible = bellRoot.visible = ratRoot.visible = libRoot.visible = mysRoot.visible = false;
       handRoot.visible = false; coinMesh.visible = false;
       crtSlotEl.classList.remove('live'); appFrame.src = 'about:blank';
+
+      if (portalUsesCoinGate) {
+        portalOverlay.classList.remove('app-mode');
+        cabSideMat.color.setHex(meta.side);
+        cabTrimMat.color.setHex(meta.trim);
+        wfMat.color.set(meta.accent);
+        cabLight.color.set(meta.accent);
+        drawMarquee(meta.label, meta.accent);
+        drawStandbyScreen('INSERT COIN', '25c · 05:00', meta.accent);
+        cabEtched.innerHTML = '';
+        meta.links.forEach((lk) => {
+          const a = document.createElement('a');
+          a.className = 'etched-link';
+          a.textContent = lk.text;
+          a.href = lk.href;
+          a.target = '_blank'; a.rel = 'noopener noreferrer';
+          cabEtched.appendChild(a);
+        });
+        cabRoot.visible = true;
+      } else {
+        portalOverlay.classList.add('app-mode');
+        cabRoot.visible = false;
+        crtSlotEl.style.left = ''; crtSlotEl.style.top = '';
+        crtSlotEl.style.width = ''; crtSlotEl.style.height = '';
+        if (appBezelTitle) {
+          appBezelTitle.textContent = meta.label;
+          appBezelTitle.style.color = meta.accent;
+        }
+        if (appBezelLinks) {
+          appBezelLinks.innerHTML = '';
+          meta.links.forEach((lk) => {
+            const a = document.createElement('a');
+            a.className = 'bezel-link';
+            a.textContent = lk.text;
+            a.href = lk.href;
+            a.target = '_blank'; a.rel = 'noopener noreferrer';
+            appBezelLinks.appendChild(a);
+          });
+        }
+        bootArcadeApp();
+      }
 
       cutFlash.style.background = meta.flash; cutFlash.style.opacity = '0.75';
       portalOverlay.classList.add('open'); stageEl.classList.add('portal-active');
@@ -1262,17 +1533,18 @@
       stageEl.classList.add('cutscene'); pulseDot.classList.add('hot');
       cutGlyph.textContent = meta.glyph;
       setTimeout(() => { if (cutscene) cutGlyph.classList.add('show'); }, 180);
-      if (id === 'b3ll') Synth.bellCutscene();
+      if (id === 'br3w') Synth.br3wCutscene();
+      else if (id === 'b3ll') Synth.bellCutscene();
       else if (id === 'ratrng') Synth.ratCutscene();
       else if (id === 'liberos') Synth.liberosCutscene();
     }
 
     function closePortal() {
-      portalOpen = false; activeCabId = null; anim.coinAnim = null;
+      portalOpen = false; activeCabId = null; anim.coinAnim = null; portalUsesCoinGate = false;
       stopCabTimer();
       cabRoot.visible = false; handRoot.visible = false; coinMesh.visible = false;
-      bellRoot.visible = ratRoot.visible = libRoot.visible = mysRoot.visible = true;
-      portalOverlay.classList.remove('open'); stageEl.classList.remove('portal-active');
+      br3wRoot.visible = bellRoot.visible = ratRoot.visible = libRoot.visible = mysRoot.visible = true;
+      portalOverlay.classList.remove('open', 'app-mode'); stageEl.classList.remove('portal-active');
       crtSlotEl.classList.remove('live'); appFrame.src = 'about:blank';
       pulseDot.classList.remove('hot'); Synth.boop(320);
     }
@@ -1312,10 +1584,12 @@
       }
       if (cutscene && !cutscene.opened) { cutscene.opened = true; launchPortal(cutscene.id); return; }
       if (portalOpen) {
-        pNDC.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
-        ray.setFromCamera(pNDC, camera);
-        const ch = ray.intersectObjects(clickables, false);
-        if (ch.length && ch[0].object.userData.cid === 'coin') triggerCoinInsert();
+        if (portalUsesCoinGate) {
+          pNDC.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+          ray.setFromCamera(pNDC, camera);
+          const ch = ray.intersectObjects(clickables, false);
+          if (ch.length && ch[0].object.userData.cid === 'coin') triggerCoinInsert();
+        }
         return;
       }
       pNDC.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
@@ -1337,9 +1611,10 @@
             pop.classList.toggle('open');
           }
         }
+        else if (id === 'circe') { if (ENABLE_CIRCE_STREAM) { Synth.liberosCutscene(); openCirceObservatory(); } }
         else startCutscene(id);
       } else {
-        contactPop.classList.remove('open'); budgetPop.classList.remove('open'); aiPop.classList.remove('open');
+        contactPop.classList.remove('open'); budgetPop.classList.remove('open'); aiPop.classList.remove('open'); closeCirceObservatory();
         for (let k = 0; k < 5; k++) addPart('*', x, y, '#ff7b29');
       }
     });
@@ -1359,6 +1634,7 @@
     });
 
     document.getElementById('cab-eject').addEventListener('click', closePortal);
+    if (appExitBtn) appExitBtn.addEventListener('click', closePortal);
     document.getElementById('ratgames-logo').addEventListener('click', () => { if (portalOpen) closePortal(); budgetPop.classList.remove('open'); contactPop.classList.remove('open'); if (aiSafetyPop) aiSafetyPop.classList.remove('open'); aiPop.classList.remove('open'); });
 
     const BARS = {
@@ -1399,17 +1675,49 @@
         else if (e.key === '2') startCutscene('ratrng');
         else if (e.key === '3') startCutscene('liberos');
         else if (e.key === '4') { Synth.boop(240); anim.signBump = 1.0; }
+        else if (e.key === '5') startCutscene('br3w');
       }
     });
     window.addEventListener('resize', () => { layoutViewport(); resizeC(); });
 
     const stamps = [
-      { el: document.getElementById('st-b3ll'),    obj: bellRoot, yOff: -1.48 },
-      { el: document.getElementById('st-ratrng'),  obj: ratRoot,  yOff: -1.36 },
-      { el: document.getElementById('st-liberos'), obj: libRoot,  yOff: -1.36 },
-      { el: document.getElementById('st-mystic'),  obj: mysRoot,  yOff: -1.46 },
-      { el: document.getElementById('st-mail'),    obj: mailRoot, yOff: 0.52 }
+      { el: document.getElementById('st-br3w'),    obj: br3wRoot, yOff: -1.04 },
+      { el: document.getElementById('st-b3ll'),    obj: bellRoot, yOff: -1.36 },
+      { el: document.getElementById('st-ratrng'),  obj: ratRoot,  yOff: -1.30 },
+      { el: document.getElementById('st-liberos'), obj: libRoot,  yOff: -1.30 },
+      { el: document.getElementById('st-mystic'),  obj: mysRoot,  yOff: -1.34 },
+      { el: document.getElementById('st-mail'),    obj: mailRoot, yOff: -0.52 }
     ];
+    stamps.forEach((s) => {
+      if (!s.el) return;
+      const id = s.el.dataset.id;
+      s.el.addEventListener('pointerenter', () => { if (!cutscene && !portalOpen) anim.hovered = id; });
+      s.el.addEventListener('pointerleave', () => { if (anim.hovered === id) anim.hovered = null; });
+      s.el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (cutscene || portalOpen) return;
+        Synth.ensure();
+        if (id === 'mail') {
+          Synth.mail(); contactPop.classList.toggle('open'); budgetPop.classList.remove('open'); aiPop.classList.remove('open');
+        } else if (id === 'mystic') {
+          Synth.boop(420); anim.signBump = 0.65;
+          const p = mysRoot.position.clone().project(camera);
+          const pop = document.getElementById('ai-safety-pop');
+          if (pop) {
+            const px = Math.min(window.innerWidth - 120, Math.max(120, (p.x * 0.5 + 0.5) * window.innerWidth));
+            const py = Math.min(window.innerHeight - 60, Math.max(150, (-p.y * 0.5 + 0.5) * window.innerHeight - 16));
+            pop.style.left = Math.round(px) + 'px';
+            pop.style.top = Math.round(py) + 'px';
+            pop.classList.toggle('open');
+          }
+        } else if (CUTSCENE_META[id]) {
+          startCutscene(id);
+        }
+      });
+    });
+    if (ENABLE_CIRCE_STREAM) {
+      stamps.push({ el: document.getElementById('st-circe'), obj: circeRoot, yOff: -1.12 });
+    }
     const tmpV = new THREE.Vector3();
 
     function syncStamps() {
@@ -1417,7 +1725,8 @@
       stamps.forEach((s) => {
         const show = !cutscene && !portalOpen && anim.hovered === s.el.dataset.id;
         s.el.classList.toggle('hover-show', show);
-        tmpV.copy(s.obj.position); tmpV.y += s.yOff; tmpV.project(camera);
+        const yOff = (s.el.dataset.id === 'mail' && !tiledMode) ? 0.52 : s.yOff;
+        tmpV.copy(s.obj.position); tmpV.y += yOff; tmpV.project(camera);
         s.el.style.left = Math.max(66, Math.min(W - 66, (tmpV.x * 0.5 + 0.5) * W)) + 'px';
         s.el.style.top = Math.max(88, Math.min(H - 84, (-tmpV.y * 0.5 + 0.5) * H)) + 'px';
       });
@@ -1455,6 +1764,36 @@
       tapeReelL.rotation.x = t * 2.4; tapeReelR.rotation.x = -t * 1.9;
       ratKeys.forEach((k, idx) => { k.position.y = -0.68 + Math.max(0, Math.sin(t * 6 + idx * 0.9)) * 0.025; });
 
+      br3wRoot.position.x += (targetSlots.br3w.x - br3wRoot.position.x) * lerpSpd;
+      br3wRoot.position.y += (targetSlots.br3w.y + Math.sin(t * 2.0 + 0.5) * 0.075 - br3wRoot.position.y) * lerpSpd;
+      br3wRoot.position.z += (targetSlots.br3w.z - br3wRoot.position.z) * lerpSpd;
+      const brBase = tiledMode ? 0.94 : 1.02;
+      br3wRoot.scale.setScalar(br3wRoot.scale.x + ((anim.hovered === 'br3w' ? brBase + 0.13 : brBase) - br3wRoot.scale.x) * dt * 8);
+      br3wRoot.rotation.y = Math.sin(t * 0.58) * 0.28 + (anim.hovered === 'br3w' ? Math.sin(t * 3.2) * 0.1 : 0);
+      br3wAura.rotation.z = t * 0.85;
+      br3wAura.scale.setScalar(1 + Math.sin(t * 2.8) * 0.04);
+      br3wGlassesOrbit.rotation.y = t * 0.95;
+      br3wGlasses.position.y = 0.16 + Math.sin(t * 2.6) * 0.06;
+      br3wPsi.rotation.y = -t * 1.9;
+      br3wPsi.position.y = 1.02 + Math.sin(t * 3.0) * 0.08;
+      br3wBroth.material.emissiveIntensity = 0.85 + Math.sin(t * 4.2) * 0.25;
+      br3wBubbles.forEach(({ m, b }) => {
+        const cyc = (t * b.sp + b.ph) % 3.14159;
+        const lift = Math.sin(cyc);
+        m.position.y = 0.44 + lift * 0.24;
+        m.scale.setScalar(0.55 + lift * 0.65);
+      });
+
+      if (ENABLE_CIRCE_STREAM) {
+        circeRoot.position.x += (targetSlots.circe.x - circeRoot.position.x) * lerpSpd;
+        circeRoot.position.y += (targetSlots.circe.y + Math.sin(t * 2.1 + 0.6) * 0.08 - circeRoot.position.y) * lerpSpd;
+        circeRoot.position.z += (targetSlots.circe.z - circeRoot.position.z) * lerpSpd;
+        const cBase = tiledMode ? 0.96 : 1.06;
+        circeRoot.scale.setScalar(circeRoot.scale.x + ((anim.hovered === 'circe' ? cBase + 0.14 : cBase) - circeRoot.scale.x) * dt * 8);
+        circeRoot.rotation.y = Math.sin(t * 0.75) * 0.28 + (anim.hovered === 'circe' ? Math.sin(t * 3.5) * 0.14 : 0);
+        circeHalo.rotation.z = t * 0.95;
+        circeCore.rotation.y = -t * 1.8;
+      }
       libRoot.position.x += (targetSlots.liberos.x - libRoot.position.x) * lerpSpd;
       libRoot.position.y += (targetSlots.liberos.y + Math.sin(t * 1.6 + 2) * 0.07 - libRoot.position.y) * lerpSpd;
       libRoot.position.z += (targetSlots.liberos.z - libRoot.position.z) * lerpSpd;
@@ -1482,7 +1821,16 @@
       if (cutscene) {
         cutscene.t += dt;
         const p = Math.min(1, cutscene.t / cutscene.dur), ease = 1 - Math.pow(1 - p, 3);
-        if (cutscene.id === 'b3ll') {
+        if (cutscene.id === 'br3w') {
+          const tx = br3wRoot.position.x, ty = br3wRoot.position.y;
+          camPos.lerp(new THREE.Vector3(tx, ty + 0.18, br3wRoot.position.z + 4.2 - ease * 3.85), Math.min(1, dt * 6));
+          camLook.lerp(new THREE.Vector3(tx, ty + 0.12, br3wRoot.position.z), Math.min(1, dt * 9));
+          br3wPsi.position.y = 1.02 + ease * 1.3;
+          br3wPsi.rotation.y = -t * 12;
+          br3wGlassesOrbit.rotation.y = t * 6.5;
+          br3wAura.scale.setScalar(1 + ease * 1.8);
+          anim.caSpike = Math.sin(p * Math.PI) * 0.65;
+        } else if (cutscene.id === 'b3ll') {
           const tx = bellRoot.position.x, ty = bellRoot.position.y;
           camPos.lerp(new THREE.Vector3(tx + Math.cos(p * 1.2) * (4.4 - ease * 3.3), ty + 0.35 - p * 0.2, bellRoot.position.z + 3.8 - ease * 2.9), Math.min(1, dt * 6));
           camLook.lerp(new THREE.Vector3(tx, ty + 0.05, bellRoot.position.z), Math.min(1, dt * 8));
@@ -1547,7 +1895,7 @@
       anim.caSpike = Math.max(0, anim.caSpike - dt * 2.2);
       postMat.uniforms.uSpike.value = anim.caSpike;
 
-      if (portalOpen) {
+      if (portalOpen && portalUsesCoinGate) {
         const asp = Math.max(0.55, window.innerWidth / Math.max(1, window.innerHeight));
         const cabZ = 3.38 + Math.max(5.58, 10.05 / asp);
         camPos.lerp(new THREE.Vector3(ptrX * 0.10, -0.02 - ptrY * 0.06, cabZ), Math.min(1, dt * 6.5));
@@ -1597,10 +1945,12 @@
 
     function startScene() {
       layoutViewport();
+      br3wRoot.position.copy(targetSlots.br3w);
       bellRoot.position.copy(targetSlots.b3ll);
       ratRoot.position.copy(targetSlots.ratrng);
       libRoot.position.copy(targetSlots.liberos);
       mysRoot.position.copy(targetSlots.mystic);
+      if (ENABLE_CIRCE_STREAM) circeRoot.position.copy(targetSlots.circe);
       camPos.copy(wideCamPos); camLook.copy(wideCamLook);
       camera.position.copy(camPos); camera.lookAt(camLook);
       positionMailInCorner(); mailRoot.position.copy(targetSlots.mail);
@@ -1609,6 +1959,130 @@
     }
     startScene();
   })();
-  </script>
+  
+    // === CIRCE LIVE OBSERVATORY CONTROLLER (HOSTED GITHUB PAGES JSON STREAM) ===
+    const circePop = document.getElementById('circe-pop');
+    const circeDot = document.getElementById('circe-dot');
+    const circeStatusBar = document.getElementById('circe-status-bar');
+    const circeOfflineMsg = document.getElementById('circe-offline-msg');
+    const circeLiveBody = document.getElementById('circe-live-body');
+    const circeMetrics = document.getElementById('circe-metrics');
+    const circeFeed = document.getElementById('circe-feed');
+    const circeUrlIn = document.getElementById('circe-url-in');
+    const circePublicLink = document.getElementById('circe-public-link');
+    let circePollTimer = null;
+
+    function getCirceBaseUrl() {
+      const qs = new URLSearchParams(window.location.search).get('circe');
+      if (qs) return qs.replace(/\/+$/, '');
+      try {
+        const saved = localStorage.getItem('ratgames_circe_url');
+        if (saved) return saved.replace(/\/+$/, '');
+      } catch (e) {}
+      return '';
+    }
+
+    function renderCirceLive(sm, evs, statusLabel, pubHref) {
+      circeDot.style.background = '#34d399';
+      circeStatusBar.textContent = statusLabel;
+      circeOfflineMsg.style.display = 'none';
+      circeLiveBody.style.display = 'block';
+      if (pubHref) { circePublicLink.style.display = 'inline-block'; circePublicLink.href = pubHref; }
+      else { circePublicLink.style.display = 'none'; }
+      if (sm) {
+        circeMetrics.innerHTML =
+          '<span>IN: <b>' + (sm.in || 0) + '</b></span>' +
+          '<span>OUT: <b>' + (sm.out || 0) + '</b></span>' +
+          '<span>UNDEC: <b>' + (sm.undec || 0) + '</b></span>' +
+          '<span>TERMS: <b>' + (sm.terms || 0) + '</b></span>' +
+          '<span>SKILL: <b>' + (sm.skill_cards || 0) + '</b></span>';
+      }
+      const list = (evs || []).slice(-12).reverse();
+      circeFeed.innerHTML = list.length ? list.map((ev) =>
+        '<div style="border-left:2px solid #f5c542;padding:4px 8px;background:rgba(15,23,42,0.75);">' +
+        '<div style="font-size:10px;color:#f5c542;letter-spacing:0.06em;">' + String(ev.header || ev.kind || 'THOUGHT').replace(/</g, '&lt;') + '</div>' +
+        '<div style="color:#e2e8f0;margin-top:2px;">' + String(ev.body || '').slice(0, 320).replace(/</g, '&lt;') + '</div>' +
+        '</div>'
+      ).join('') : '<div style="color:#94a3b8;">Connected — waiting for Circe\'s next thought...</div>';
+    }
+
+    function renderCirceOffline() {
+      circeDot.style.background = '#ef4444';
+      circeStatusBar.textContent = 'STATUS: OFFLINE';
+      circeOfflineMsg.style.display = 'block';
+      circeLiveBody.style.display = 'none';
+    }
+
+    async function pollCirceOnce() {
+      if (!ENABLE_CIRCE_STREAM) return;
+      const base = getCirceBaseUrl();
+      circeUrlIn.value = base;
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3500);
+        if (base) {
+          const [sr, mr] = await Promise.all([
+            fetch(base + '/api/stream?since=0', { signal: ctrl.signal }),
+            fetch(base + '/api/cognitive-map', { signal: ctrl.signal }).catch(() => null)
+          ]);
+          clearTimeout(tid);
+          if (!sr.ok) throw new Error('HTTP ' + sr.status);
+          const sData = await sr.json();
+          const mData = mr && mr.ok ? await mr.json() : null;
+          renderCirceLive(mData && mData.map ? mData.map.summary : null, sData.events || [], 'STATUS: ONLINE · LIVE RELAY', base + '/public');
+        } else {
+          const r = await fetch('./circe_live.json?t=' + Date.now(), { signal: ctrl.signal });
+          clearTimeout(tid);
+          if (!r.ok) throw new Error('offline');
+          const d = await r.json();
+          const age = (Date.now() / 1000) - Number(d.ts_epoch || 0);
+          if (d.online === true && age < 240) {
+            renderCirceLive(d.summary || null, d.events || [], 'STATUS: ONLINE · HOSTED LIVE STREAM', '');
+          } else {
+            renderCirceOffline();
+          }
+        }
+      } catch (err) {
+        renderCirceOffline();
+      }
+    }
+
+    function openCirceObservatory() {
+      if (!ENABLE_CIRCE_STREAM) return;
+      ['contact-pop', 'budget-pop', 'ai-pop', 'ai-safety-pop'].forEach((pid) => {
+        const el = document.getElementById(pid);
+        if (el) el.classList.remove('open');
+      });
+      circePop.hidden = false;
+      circePop.removeAttribute('aria-hidden');
+      circePop.style.display = 'block';
+      pollCirceOnce();
+      if (circePollTimer) clearInterval(circePollTimer);
+      circePollTimer = setInterval(() => { if (ENABLE_CIRCE_STREAM && circePop.style.display === 'block') pollCirceOnce(); }, 4000);
+    }
+    function closeCirceObservatory() {
+      if (circePop) circePop.style.display = 'none';
+      if (circePollTimer) { clearInterval(circePollTimer); circePollTimer = null; }
+    }
+    if (ENABLE_CIRCE_STREAM) {
+      const stCirceBtn = document.getElementById('st-circe');
+      if (stCirceBtn) {
+        stCirceBtn.hidden = false;
+        stCirceBtn.removeAttribute('aria-hidden');
+        stCirceBtn.style.display = '';
+        stCirceBtn.addEventListener('click', openCirceObservatory);
+      }
+      if (circePop) {
+        circePop.hidden = false;
+        circePop.removeAttribute('aria-hidden');
+      }
+      document.getElementById('circe-close').addEventListener('click', closeCirceObservatory);
+      document.getElementById('circe-url-save').addEventListener('click', () => {
+        try { localStorage.setItem('ratgames_circe_url', circeUrlIn.value.trim()); } catch (e) {}
+        pollCirceOnce();
+      });
+    }
+
+</script>
 </body>
 </html>

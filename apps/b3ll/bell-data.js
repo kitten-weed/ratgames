@@ -142,7 +142,13 @@
       glideBreaks: metric(raw.glideBreaks, 0, 50, 0),
       messaSym: metric(raw.messaSym, 0, 1, 3),
       voicedFrames: metric(raw.voicedFrames, 0, 400000, 0),
-      totalFrames: metric(raw.totalFrames, 0, 400000, 0)
+      totalFrames: metric(raw.totalFrames, 0, 400000, 0),
+      durationSec: metric(raw.durationSec, 0, 600, 3),
+      originalDurationSec: metric(raw.originalDurationSec, 0, 600, 3),
+      onsetSec: metric(raw.trimInfo ? raw.trimInfo.onsetSec : raw.onsetSec, 0, 600, 3),
+      trimStartSec: metric(raw.trimInfo ? raw.trimInfo.trimStartSec : raw.trimStartSec, 0, 600, 3),
+      trimmedLeadingSec: metric(raw.trimmedLeadingSec, 0, 600, 3),
+      trimmedTrailingSec: metric(raw.trimmedTrailingSec, 0, 600, 3)
     };
 
     var hasMetric = Object.keys(ac).some(function (key) { return ac[key] !== null; });
@@ -199,7 +205,7 @@
       dur: Math.round(clamp(duration, 0, 3600) * 10) / 10,
       demo: raw.demo === true,
       drill: raw.drill === true,
-      step: isFiniteNumber(Number(raw.step)) ? clamp(Math.round(Number(raw.step)), 0, 20) : null
+      step: (raw.step !== null && raw.step !== undefined && raw.step !== '' && isFiniteNumber(Number(raw.step))) ? clamp(Math.round(Number(raw.step)), 0, 20) : null
     };
 
     var acoustics = sanitizeAcoustics(raw.acoustics);

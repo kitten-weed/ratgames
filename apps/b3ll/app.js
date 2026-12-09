@@ -586,7 +586,7 @@
   }
 
   function cycleDeck() {
-    if (app.phase === 'recording' || app.phase === 'casting' || app.phase === 'pulling') return;
+    if (app.phase === 'recording' || app.phase === 'arming' || app.phase === 'casting' || app.phase === 'pulling' || app.finishingTake) return;
     if (app.pathLessonIndex >= 0) {
       speak('that card is locked to this path stone for a second, finish the take or hop back to the path to flip the deck.', [], { face: ':3' });
       return;
@@ -604,9 +604,10 @@
     syncSubtleHud();
     AudioEngine.playClick(580);
     const line = studioDeckLine(app.trackId);
-    speak(`**line ${next + 1} of 12** · ${line.category}\n"${line.text}"`, [
-      { label: '● take this line', primary: true, onClick: () => triggerTake(false) },
-      { label: 'next line →', onClick: cycleDeck }
+    showPromptText({ silent: true, announceText: false });
+    speak(`**line ${next + 1} of 12** · ${line.category}\nread it at your own pace above — hit **Start Recording** (or **R**) whenever you're ready.`, [
+      { label: '● Start Recording', primary: true, onClick: () => triggerTake(false) },
+      { label: 'Next Prompt →', onClick: cycleDeck }
     ], { face: ':3', glyph: '♪' });
   }
 
@@ -880,11 +881,11 @@
 
     ensure() {
       try {
-        if (!this.ctx) {
+        if (!this.ctx || this.ctx.state === 'closed') {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) this.ctx = new AC();
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
+        if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
           this.ctx.resume().catch(() => {});
         }
       } catch (e) {}
@@ -1233,6 +1234,10 @@
       try {
         this.micStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (err) {
+        const errName = err && err.name ? err.name : '';
+        if (errName === 'NotAllowedError' || errName === 'SecurityError' || (errName === 'NotFoundError' && !this.deviceId)) {
+          return this.micFailure(err);
+        }
         // Fall back cleanly if a saved USB device was unplugged or raw flags are rejected.
         try {
           this.deviceId = '';
@@ -1243,6 +1248,11 @@
       }
 
       try {
+        this.ensure();
+        if (!this.ctx) return this.micFailure(new Error('AudioContext unavailable'));
+        if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+          try { await this.ctx.resume(); } catch (e) {}
+        }
         const src = this.ctx.createMediaStreamSource(this.micStream);
         this.analyser = this.ctx.createAnalyser();
         this.analyser.fftSize = 2048;
@@ -1250,26 +1260,29 @@
         this.timeBuf = new Float32Array(this.analyser.fftSize);
         this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
 
-        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-
         if (typeof MediaRecorder !== 'undefined') {
           this.recordedChunks = [];
           this.recordedAudioBuf = null;
-          this.mediaRecorder = new MediaRecorder(this.micStream);
-          this.mediaRecorder.ondataavailable = (e) => {
+          const rec = new MediaRecorder(this.micStream);
+          this.mediaRecorder = rec;
+          rec.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
           };
-          this.mediaRecorder.onstop = async () => {
+          rec.onstop = async () => {
             try {
-              const mime = (this.mediaRecorder && this.mediaRecorder.mimeType) || (this.recordedChunks[0] && this.recordedChunks[0].type) || 'audio/webm';
+              if (!this.recordedChunks.length) { this.recordedAudioBuf = null; return; }
+              this.ensure();
+              if (!this.ctx) { this.recordedAudioBuf = null; return; }
+              const mime = rec.mimeType || (this.recordedChunks[0] && this.recordedChunks[0].type) || 'audio/webm';
               const blob = new Blob(this.recordedChunks, { type: mime });
               const ab = await blob.arrayBuffer();
+              if (!ab || ab.byteLength === 0) { this.recordedAudioBuf = null; return; }
               this.recordedAudioBuf = await this.ctx.decodeAudioData(ab);
             } catch (err) {
               this.recordedAudioBuf = null;
             }
           };
-          try { this.mediaRecorder.start(200); } catch (e) { this.mediaRecorder.start(); }
+          try { rec.start(200); } catch (e) { rec.start(); }
         }
         return { ok: true };
       } catch (err) {
@@ -1291,14 +1304,27 @@
       if (recorder && recorder.state !== 'inactive') {
         this.recordingDone = new Promise((resolve) => {
           const previous = recorder.onstop;
-          const guard = setTimeout(killTracks, 250);
+          let settled = false;
+          const finish = (buf) => {
+            if (settled) return;
+            settled = true;
+            resolve(buf || null);
+          };
+          const guard = setTimeout(() => {
+            killTracks();
+          }, 250);
+          const stallGuard = setTimeout(() => {
+            killTracks();
+            finish(this.recordedAudioBuf || null);
+          }, 900);
           recorder.onstop = async (event) => {
             clearTimeout(guard);
+            clearTimeout(stallGuard);
             killTracks();
             try {
               if (previous) await previous.call(recorder, event);
             } finally {
-              resolve(this.recordedAudioBuf || null);
+              finish(this.recordedAudioBuf || null);
             }
           };
           try { if (typeof recorder.requestData === 'function') recorder.requestData(); } catch (e) {}
@@ -1488,6 +1514,8 @@
   if (Curriculum) savedProfile.path = Curriculum.sanitizePath(savedProfile.path);
   const app = {
     mode: 'intro', // 'intro' | 'entering' | 'studio'
+    promptVisible: false,
+    lastNoSpeech: false,
     introStage: 'bell', // 'bell' | 'forming' | 'formed' | 'leaving'
     formT: 0,
     introActive: false,
@@ -6258,7 +6286,17 @@
   const voiceTicks = Array.from(document.querySelectorAll('#weightTicks i'));
   const deckCycleEl = document.getElementById('deckCycle');
   const deckCycleCountEl = document.getElementById('deckCycleCount');
+  const takeStageBadge = document.getElementById('takeStageBadge');
+  const btnShowText = document.getElementById('btnShowText');
+  const btnNextPrompt = document.getElementById('btnNextPrompt');
+  const btnRecordToggle = document.getElementById('btnRecordToggle');
   if (deckCycleEl) deckCycleEl.addEventListener('click', () => cycleDeck());
+  if (btnShowText) btnShowText.addEventListener('click', () => togglePromptText());
+  if (btnNextPrompt) btnNextPrompt.addEventListener('click', () => cycleDeck());
+  if (btnRecordToggle) btnRecordToggle.addEventListener('click', () => {
+    if (app.phase === 'recording') finishTakeAndSpellcast();
+    else triggerTake(false);
+  });
   const consoleLevelEl = document.getElementById('consoleLevel');
   const voiceSummary = document.getElementById('voiceSummary');
   const pathA11y = document.getElementById('pathA11y');
@@ -6438,6 +6476,16 @@
         const wv = app.wordResults.map((w) => w.weight).filter((v) => Number.isFinite(v));
         if (wv.length) weight = wv.reduce((sum, v) => sum + v, 0) / wv.length;
       }
+    } else if (app.phase === 'arming') {
+      state = 'ARMING';
+    } else if (app.promptVisible) {
+      state = 'TEXT READY';
+      if (app.takes.length) {
+        const last = app.takes.slice().reverse().find((entry) => entry.trackId === app.trackId);
+        if (last) { f0 = last.avgF0; f2 = last.avgF2; take = last.dur; }
+      }
+    } else if (app.lastNoSpeech) {
+      state = 'NO SPEECH';
     } else if (app.takes.length) {
       const last = app.takes.slice().reverse().find((entry) => entry.trackId === app.trackId);
       if (last) {
@@ -7411,7 +7459,7 @@
     app.appInfo = info;
     const version = byId('appVersion');
     const build = byId('appBuild');
-    if (version) version.textContent = (info && info.version) || '1.7.1';
+    if (version) version.textContent = (info && info.version) || '1.8.1';
     if (build) build.textContent = info ? (info.packaged ? 'macOS app' : 'macOS development') : 'web edition';
   }
 
@@ -7467,6 +7515,14 @@
     switch (action) {
       case 'enter':
         enterStudio();
+        break;
+      case 'show-text':
+        if (app.overlay) closeOverlay({ silent: true });
+        togglePromptText();
+        break;
+      case 'next-prompt':
+        if (app.overlay) closeOverlay({ silent: true });
+        cycleDeck();
         break;
       case 'take':
         if (app.overlay) closeOverlay({ silent: true });
@@ -7683,7 +7739,9 @@
     document.querySelectorAll('[data-desk]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.desk;
-        if (action === 'take') dispatchAction('take');
+        if (action === 'show-text') dispatchAction('show-text');
+        else if (action === 'next-prompt') dispatchAction('next-prompt');
+        else if (action === 'take') dispatchAction('take');
         else if (action === 'tape') dispatchAction('tape:next');
         else if (action === 'field-manual') dispatchAction('field-manual');
         else if (action === 'path') setPathCollapsed(!hudPathCollapsed, { announce: true });
@@ -7714,12 +7772,6 @@
         return;
       }
 
-      if (isX && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        enterPanic();
-        return;
-      }
-
       const tag = (event.target && event.target.tagName || '').toLowerCase();
       const typing = tag === 'input' || tag === 'select' || tag === 'textarea' || (event.target && event.target.isContentEditable);
 
@@ -7736,15 +7788,24 @@
         return;
       }
 
+      if (typing) return;
+
+      if (isX && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (event.repeat) return;
+        event.preventDefault();
+        enterPanic();
+        return;
+      }
+
       if (app.overlay) {
         if (event.key === 'Tab') trapSheetFocus(event);
         return;
       }
 
-      if (typing) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
       if (event.key === 'Enter' || event.key === ' ') {
+        if (tag === 'button' || tag === 'a') return;
         if (app.mode === 'intro') {
           event.preventDefault();
           ringArrivalBell();
@@ -7752,8 +7813,15 @@
         return;
       }
 
+      if (event.repeat) return;
       const key = event.key.toLowerCase();
-      if (key === 'r') {
+      if (key === 't') {
+        event.preventDefault();
+        if (app.mode === 'studio') togglePromptText();
+      } else if (key === 'n') {
+        event.preventDefault();
+        if (app.mode === 'studio') cycleDeck();
+      } else if (key === 'r') {
         event.preventDefault();
         if (app.phase === 'recording') finishTakeAndSpellcast();
         else triggerTake(false);
@@ -7811,7 +7879,7 @@
     if (!deckCycleEl) return;
     const slot = deckSlotFor(app.trackId);
     if (deckCycleCountEl) deckCycleCountEl.textContent = String(slot + 1).padStart(2, '0');
-    const busy = app.phase === 'recording' || app.phase === 'casting' || app.phase === 'pulling';
+    const busy = app.phase === 'recording' || app.phase === 'arming' || app.phase === 'casting' || app.phase === 'pulling' || app.finishingTake;
     const locked = app.pathLessonIndex >= 0;
     deckCycleEl.disabled = busy || locked;
     deckCycleEl.setAttribute('aria-label', locked
@@ -7819,11 +7887,126 @@
       : 'Next deck line, current line ' + (slot + 1) + ' of 12');
   }
 
+  function syncTakeControls() {
+    if (!takeStageBadge || !btnShowText || !btnNextPrompt || !btnRecordToggle) return;
+    const isRec = app.phase === 'recording';
+    const isArming = app.phase === 'arming';
+    const isAnalyzing = app.phase === 'casting' || app.phase === 'pulling' || app.finishingTake;
+    const isBreakdown = app.phase === 'breakdown';
+    const busy = isRec || isArming || isAnalyzing;
+    const locked = app.pathLessonIndex >= 0 || app.drillActive;
+
+    let stageKey = 'hidden';
+    let stageLabel = 'PROMPT HIDDEN';
+    if (isAnalyzing) {
+      stageKey = 'analyzing';
+      stageLabel = 'ANALYZING…';
+    } else if (isRec) {
+      stageKey = 'recording';
+      stageLabel = app.takeIsDemo ? '● SAMPLE REC' : '● RECORDING';
+    } else if (isArming) {
+      stageKey = 'analyzing';
+      stageLabel = 'OPENING MIC…';
+    } else if (isBreakdown) {
+      stageKey = 'feedback';
+      stageLabel = 'FEEDBACK READY';
+    } else if (app.promptVisible) {
+      stageKey = 'ready';
+      stageLabel = 'TEXT READY';
+    } else if (app.lastNoSpeech) {
+      stageKey = 'no-speech';
+      stageLabel = 'NO SPEECH';
+    }
+
+    takeStageBadge.dataset.stage = stageKey;
+    takeStageBadge.textContent = stageLabel;
+
+    btnShowText.disabled = busy;
+    btnShowText.setAttribute('aria-pressed', app.promptVisible ? 'true' : 'false');
+    btnShowText.innerHTML = (app.promptVisible ? 'Hide Text' : 'Show Text') + ' <kbd>T</kbd>';
+
+    btnNextPrompt.disabled = busy || locked;
+
+    btnRecordToggle.disabled = isArming || isAnalyzing;
+    btnRecordToggle.classList.toggle('recording', isRec);
+    btnRecordToggle.setAttribute('aria-pressed', isRec ? 'true' : 'false');
+    btnRecordToggle.innerHTML = (isRec ? '■ Stop Recording' : '● Start Recording') + ' <kbd>R</kbd>';
+    const deskTake = deskA11y && deskA11y.querySelector('[data-desk="take"]');
+    if (deskTake) deskTake.textContent = isRec ? 'Stop Recording' : 'Start Recording';
+    const deskText = deskA11y && deskA11y.querySelector('[data-desk="show-text"]');
+    if (deskText) deskText.textContent = app.promptVisible ? 'Hide Text' : 'Show Text';
+  }
+
+  function renderPracticeCard(cardMode) {
+    const script = currentTakeScript();
+    app.currentScript = script;
+    const node = app.pathLessonIndex >= 0 && Curriculum ? Curriculum.lessonAt(app.pathLessonIndex) : null;
+    const prompt = node && node.mechanic === 'slice' && node.prompt ? node.prompt[app.trackId] : null;
+    const phraseText = prompt || script.text;
+    practiceCard.classList.toggle('demo', cardMode === 'recording' && app.takeIsDemo);
+    practiceCard.classList.toggle('trace-guide', !!node && !!node.trace);
+    const guide = document.getElementById('practiceGuide');
+    if (guide) {
+      const guideText = node && node.trace
+        ? ({ flat: ', ,  level target , , ', floor: ', ,  hold the floor , , ', weight: '◇ thin → full → thin ◇', arc: '⌒ pitch arc ⌒', lift: '↗ lift and stop', interval_steps: '▁▂▃▄▅ steps', messa_diamond: '◇ swell · release ◇', vibrato_wave: '∿ straight → bloom ∿' }[node.trace] || ', ,  target , , ')
+        : '';
+      guide.textContent = guideText;
+      guide.hidden = !guideText;
+    }
+    const noteGuide = app.trackId === 'singer' && Array.isArray(script.intervals)
+      ? '\n' + script.intervals.map((interval) => Curriculum ? Curriculum.noteForInterval(app.profile.singRootMidi || 57, interval) : interval).join(' · ')
+      : '';
+    const prefix = (cardMode === 'recording' && app.takeIsDemo ? 'SAMPLE · ' : '') + currentDeckLabel();
+    practicePhrase.textContent = prefix + ' · “' + phraseText + '”' + noteGuide;
+    practiceCard.classList.toggle('ready', cardMode === 'ready');
+    practiceCard.classList.toggle('recording', cardMode === 'recording');
+    practiceCard.classList.add('show');
+    setRegionVisible(practiceCard, true);
+  }
+
+  function showPromptText(opts = {}) {
+    if (app.phase === 'recording' || app.phase === 'casting' || app.phase === 'pulling' || app.phase === 'arming' || app.finishingTake) return;
+    if (app.mode === 'intro') { enterStudio(); }
+    app.promptVisible = true;
+    app.lastNoSpeech = false;
+    if (app.phase === 'breakdown') {
+      app.phase = 'idle';
+      app.selectedWordIdx = -1;
+      waveRibbon.visible = false;
+      wordStrip.classList.remove('show');
+      wordStrip.innerHTML = '';
+      setRegionVisible(wordStrip, false);
+    }
+    renderPracticeCard('ready');
+    if (!opts.silent) AudioEngine.playClick(540);
+    if (opts.announceText !== false) {
+      announce('Reading text shown. Read at your own pace, then press Start Recording or R.');
+    }
+    syncTakeControls();
+    updateVoiceDeck();
+  }
+
+  function hidePromptText(opts = {}) {
+    if (app.phase === 'recording' || app.phase === 'casting' || app.phase === 'pulling' || app.phase === 'arming' || app.finishingTake) return;
+    app.promptVisible = false;
+    practiceCard.classList.remove('show', 'ready', 'recording', 'demo');
+    setRegionVisible(practiceCard, false);
+    if (!opts.silent) AudioEngine.playClick(420);
+    syncTakeControls();
+    updateVoiceDeck();
+  }
+
+  function togglePromptText() {
+    if (app.promptVisible && app.phase !== 'recording') hidePromptText();
+    else showPromptText();
+  }
+
   function syncSubtleHud() {
     const tr = TRACKS[app.trackId];
     paintCassetteLabel(tr);
     paintDeckCycle();
     paintPathPanel();
+    syncTakeControls();
   }
 
   function pathNote() {
@@ -8426,10 +8609,10 @@
         memLine = `welcome back! last time on **${tr.name}** you hit **${sameTrack[0].avgF0} hz** · [[resonance_f2|F2]] **${sameTrack[0].avgF2} hz**.`;
       }
       const line = studioDeckLine(app.trackId);
-      speak(`${memLine}\n**${currentDeckLabel()}** · "${line.text}"\nwant a **3-step full drill**, this deck line, or a quick take?`, [
-        { label: '✦ full drill (3 steps)', primary: true, onClick: () => startFullDrill() },
-        { label: '● take this line', onClick: () => { app.drillActive = false; syncSubtleHud(); triggerTake(false); } },
-        { label: 'next line →', ariaLabel: 'Next deck line', onClick: cycleDeck },
+      speak(`${memLine}\nuse **Show Text** (**T**) to read the prompt first, then hit **Start Recording** (**R**) whenever you're ready.`, [
+        { label: 'Show Text', primary: true, onClick: () => showPromptText() },
+        { label: '● Start Recording', onClick: () => { app.drillActive = false; syncSubtleHud(); triggerTake(false); } },
+        { label: '✦ full drill (3 steps)', onClick: () => startFullDrill() },
         { label: 'swap tape', onClick: () => openTapeChooser() }
       ], { face: ':3c', glyph: '✦' });
     }
@@ -8622,6 +8805,7 @@
 
   function selectTrack(id, silent = false) {
     if (!TRACKS[id]) return;
+    if (app.phase === 'arming' || app.phase === 'casting' || app.phase === 'pulling' || app.finishingTake) return;
     if (app.phase === 'recording') {
       speak('finish this take first - then we can swap the tape.', [
         { label: '■ stop take', primary: true, onClick: finishTakeAndSpellcast }
@@ -8730,14 +8914,19 @@
     if (guide) { guide.hidden = true; guide.textContent = ''; }
     practiceCard.classList.remove('trace-guide');
     app.selectedWordIdx = -1;
+    app.wordResults = [];
     spellGroup.visible = false;
     waveRibbon.visible = false;
-    practiceCard.classList.remove('show');
-    practiceCard.classList.remove('demo');
+    app.promptVisible = false;
+    app.lastNoSpeech = false;
+    practiceCard.classList.remove('show', 'ready', 'recording', 'demo');
+    setRegionVisible(practiceCard, false);
     wordStrip.classList.remove('show');
     wordStrip.innerHTML = '';
     speechBubble.setAttribute('aria-busy', 'false');
     AudioEngine.clearRecording();
+    syncTakeControls();
+    updateVoiceDeck();
     reportNativeState();
   }
 
@@ -8815,17 +9004,22 @@
     app.lastSomatic = null;
     app.lastRootCalibrated = null;
 
+    app.lastNoSpeech = false;
     if (forceSample) {
       AudioEngine.stopMic();
       AudioEngine.clearRecording();
       app.usedRealMic = false;
     } else {
       app.phase = 'arming';
+      syncTakeControls();
+      updateVoiceDeck();
       const mic = await AudioEngine.startMic();
       if (app.panic) {
         AudioEngine.stopMic();
         app.phase = 'idle';
         app.usedRealMic = false;
+        syncTakeControls();
+        updateVoiceDeck();
         reportNativeState();
         return;
       }
@@ -8833,6 +9027,8 @@
         app.usedRealMic = false;
         app.phase = 'idle';
         app.recordingStartedAt = 0;
+        syncTakeControls();
+        updateVoiceDeck();
         showMicFailure(mic || { reason: 'unavailable' });
         reportNativeState();
         return;
@@ -8849,26 +9045,14 @@
     AudioEngine.playClick(620);
     app.phase = 'recording';
     app.phaseTime = 0;
+    app.promptVisible = true;
     app.recordingStartedAt = performance.now();
-    practiceCard.classList.toggle('demo', app.takeIsDemo);
-    practiceCard.classList.toggle('trace-guide', !!app.takeNode && !!app.takeNode.trace);
-    const guide = document.getElementById('practiceGuide');
-    if (guide) {
-      const guideText = app.takeNode && app.takeNode.trace
-        ? ({ flat: ', ,  level target , , ', floor: ', ,  hold the floor , , ', weight: '◇ thin → full → thin ◇', arc: '⌒ pitch arc ⌒', lift: '↗ lift and stop', interval_steps: '▁▂▃▄▅ steps', messa_diamond: '◇ swell · release ◇', vibrato_wave: '∿ straight → bloom ∿' }[app.takeNode.trace] || ', ,  target , , ')
-        : '';
-      guide.textContent = guideText;
-      guide.hidden = !guideText;
-    }
-    const noteGuide = app.trackId === 'singer' && Array.isArray(script.intervals)
-      ? '\n' + script.intervals.map((interval) => Curriculum ? Curriculum.noteForInterval(app.profile.singRootMidi || 57, interval) : interval).join(' · ')
-      : '';
-    practicePhrase.textContent = (app.takeIsDemo ? 'SAMPLE · ' : '') + currentDeckLabel() + ' · “' + phraseText + '”' + noteGuide;
-    practiceCard.classList.add('show');
+    renderPracticeCard('recording');
+    syncTakeControls();
 
     if (app.usedRealMic) {
-      speak('ears perked! read the line below at your normal pace, then tap the red button when you\'re done.\n\ni\'m listening only for this take.', [
-        { label: '■ stop take', primary: true, onClick: finishTakeAndSpellcast }
+      speak('mic is live — read the line above at your normal pace, then click **Stop Recording** (or press **R**) when you\'re done.\n\nleading silence is trimmed automatically.', [
+        { label: '■ Stop Recording', primary: true, onClick: finishTakeAndSpellcast }
       ], { face: 'o.o', glyph: '●' });
     } else {
       speak('sample take: i\'ll run a make-believe voice through the monitor - no microphone, no measurements saved.\nwatch the readout anyway!', [], { face: 'o.o', glyph: '▶' });
@@ -8884,10 +9068,11 @@
     clearTimeout(demoTimer);
     if (app.phase !== 'recording' || app.finishingTake) return;
     app.finishingTake = true;
+    syncTakeControls();
 
     const isDemo = app.takeIsDemo;
-    const duration = app.recordingStartedAt ? (performance.now() - app.recordingStartedAt) / 1000 : 0;
-    app.takeDuration = duration;
+    const rawDuration = app.recordingStartedAt ? (performance.now() - app.recordingStartedAt) / 1000 : 0;
+    app.takeDuration = rawDuration;
     if (app.usedRealMic) {
       try {
         app.lastAcoustics = await AudioEngine.finishRecording();
@@ -8900,7 +9085,39 @@
       app.lastAcoustics = null;
       app.finishingTake = false;
     }
-    practiceCard.classList.remove('show');
+    if (app.panic || app.phase !== 'recording') {
+      syncTakeControls();
+      updateVoiceDeck();
+      return;
+    }
+    app.promptVisible = false;
+    practiceCard.classList.remove('show', 'ready', 'recording', 'demo');
+    setRegionVisible(practiceCard, false);
+
+    // Explicit No-Speech Detection guard: never produce bogus feedback on silence!
+    if (!isDemo && app.usedRealMic && app.lastAcoustics && app.lastAcoustics.noSpeech) {
+      app.phase = 'idle';
+      app.lastNoSpeech = true;
+      app.recordingStartedAt = 0;
+      app.usedRealMic = false;
+      app.takeIsDemo = false;
+      app.wordResults = [];
+      AudioEngine.clearRecording();
+      setMicStatus('No speech detected — nothing was saved.');
+      syncTakeControls();
+      updateVoiceDeck();
+      speak('**No speech detected** — i only heard silence or room tone on that take.\n\nnothing was saved and no vocal feedback was scored. click **Show Text** to read the prompt first, then hit **Start Recording** when you\'re ready.', [
+        { label: 'Show Text', onClick: () => showPromptText() },
+        { label: '● Start Recording', primary: true, onClick: () => triggerTake(false) }
+      ], { face: ':3c', glyph: '○' });
+      reportNativeState();
+      return;
+    }
+
+    const duration = (app.lastAcoustics && Number.isFinite(Number(app.lastAcoustics.durationSec)) && Number(app.lastAcoustics.durationSec) > 0)
+      ? Number(app.lastAcoustics.durationSec)
+      : rawDuration;
+    app.takeDuration = duration;
 
     const tr = TRACKS[app.trackId];
     const script = app.currentScript || currentTakeScript();
@@ -9035,12 +9252,18 @@
 
     if (!results) {
       app.phase = 'idle';
+      app.lastNoSpeech = true;
       app.recordingStartedAt = 0;
       app.usedRealMic = false;
       app.takeIsDemo = false;
-      setMicStatus('The take had too little voiced sound to measure.');
-      speak(`i didn't catch enough voiced sound to measure that honestly (${refusedFrames} frames).\n\nnothing was saved. try again a little closer to the mic, or take a breath first.`, [
-        { label: 'try again', primary: true, onClick: () => triggerTake(false) }
+      app.wordResults = [];
+      AudioEngine.clearRecording();
+      setMicStatus('No speech detected — too little voiced sound to measure.');
+      syncTakeControls();
+      updateVoiceDeck();
+      speak(`**No speech detected** — i didn't catch enough voiced sound to measure honestly (${refusedFrames} frames).\n\nnothing was saved. click **Show Text** to read the line first, then hit **Start Recording**.`, [
+        { label: 'Show Text', onClick: () => showPromptText() },
+        { label: '● Start Recording', primary: true, onClick: () => triggerTake(false) }
       ], { face: ':3c', glyph: '○' });
       reportNativeState();
       return;
@@ -9063,13 +9286,18 @@
     if (!isDemo && app.usedRealMic && !sliceTake && activeWords.length >= 4 && measuredWordsCount < Math.ceil(activeWords.length * 0.5)) {
       app.lastAcoustics = null;
       app.lastPathEvent = null;
+      app.wordResults = [];
       app.phase = 'idle';
       app.recordingStartedAt = 0;
       app.usedRealMic = false;
       app.takeIsDemo = false;
+      AudioEngine.clearRecording();
       setMicStatus(`Only caught ${measuredWordsCount} of ${activeWords.length} words clearly.`);
+      syncTakeControls();
+      updateVoiceDeck();
       speak(`i only caught **${measuredWordsCount} of ${activeWords.length} words** clearly on that take, so nothing was saved and the path did not move.\n\ntry speaking the full line at a comfortable pace so every word gets measured honestly.`, [
-        { label: 'try again', primary: true, onClick: () => triggerTake(false) }
+        { label: 'Show Text', onClick: () => showPromptText() },
+        { label: '● Start Recording', primary: true, onClick: () => triggerTake(false) }
       ], { face: ':3c', glyph: '○' });
       reportNativeState();
       return;
@@ -9080,13 +9308,18 @@
       // numbers, do not stamp a default confidence, and never move the path.
       app.lastAcoustics = null;
       app.lastPathEvent = null;
+      app.wordResults = [];
       app.phase = 'idle';
       app.recordingStartedAt = 0;
       app.usedRealMic = false;
       app.takeIsDemo = false;
+      AudioEngine.clearRecording();
       setMicStatus('That take could not be analysed honestly.');
+      syncTakeControls();
+      updateVoiceDeck();
       speak('i could not decode that take cleanly, so nothing was saved and the path did not move.\n\ntry once more when you are ready.', [
-        { label: 'try again', primary: true, onClick: () => triggerTake(false) }
+        { label: 'Show Text', onClick: () => showPromptText() },
+        { label: '● Start Recording', primary: true, onClick: () => triggerTake(false) }
       ], { face: ':3c', glyph: '○' });
       reportNativeState();
       return;
@@ -9142,9 +9375,12 @@
       syncSubtleHud();
     }
 
+    app.lastNoSpeech = false;
     app.phase = 'casting';
     app.phaseTime = 0;
     app.recordingStartedAt = 0;
+    syncTakeControls();
+    updateVoiceDeck();
     spellGroup.visible = true;
     triggerWritingSpell();
     AudioEngine.playSpellCast();
@@ -9422,6 +9658,8 @@
     app.phaseTime = 0;
 
     renderTakeStrip();
+    syncTakeControls();
+    updateVoiceDeck();
 
     const firstFlat = app.wordResults.findIndex(w => w.flat);
     const nextPath = app.lastPathEvent && app.lastPathEvent.completed && app.lastPathEvent.nextIndex !== null
@@ -10299,6 +10537,8 @@
       hudSculpt.update(dt, t, app.hoverKey, {
         voice: {
           phase: app.phase,
+          promptVisible: app.promptVisible,
+          lastNoSpeech: app.lastNoSpeech,
           playing: app.playbackTimer > 0,
           pitch: pitchText + (pitchUnit ? ' ' + pitchUnit : ''),
           res: resText + (resUnit ? ' ' + resUnit : ''),

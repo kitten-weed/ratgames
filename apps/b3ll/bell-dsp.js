@@ -1293,11 +1293,248 @@
     return (diffs.reduce(function (sum, value) { return sum + value; }, 0) / diffs.length) * 100;
   }
 
-  function analyseBuffer(samples, sampleRate, options) {
-    if (!samples || samples.length < 1024 || !isFiniteNumber(sampleRate)) return null;
+
+  // =========================================================================
+  // LEADING / TRAILING SILENCE TRIMMER & SPEECH ONSET DETECTOR (VAD, v1.8.0)
+  // Trims pre-speech and trailing room-tone silence using smoothed short-time
+  // RMS + adaptive noise-floor threshold with a short pre-roll/post-roll
+  // margin, BEFORE pitch, formant, prosody, or feedback heuristics run.
+  // =========================================================================
+  function trimSilence(samples, sampleRate, options) {
+    var sr = isFiniteNumber(sampleRate) && sampleRate > 0 ? sampleRate : ANALYSIS_SR;
+    var emptyRes = function (reason, peakRms, noiseFloorRms, thresholdRms) {
+      var origDur = samples && samples.length ? Math.round((samples.length / sr) * 1000) / 1000 : 0;
+      return {
+        trimmed: new Float32Array(0),
+        noSpeech: true,
+        reason: reason || 'no_speech_detected',
+        onsetSec: null,
+        offsetSec: null,
+        trimStartSec: 0,
+        trimEndSec: 0,
+        trimmedLeadingSec: origDur,
+        trimmedTrailingSec: 0,
+        originalDurationSec: origDur,
+        trimmedDurationSec: 0,
+        peakRms: Math.round((peakRms || 0) * 100000) / 100000,
+        noiseFloorRms: Math.round((noiseFloorRms || 0) * 100000) / 100000,
+        thresholdRms: Math.round((thresholdRms || 0) * 100000) / 100000
+      };
+    };
+
+    if (!samples || !samples.length) return emptyRes('empty_buffer', 0, 0, 0);
     var opts = options || {};
-    var data = sampleRate === ANALYSIS_SR ? samples : resample(samples, sampleRate, ANALYSIS_SR);
-    if (data.length < FRAME_SIZE) return null;
+    var frameMs = isFiniteNumber(opts.frameMs) ? opts.frameMs : 20;
+    var hopMs = isFiniteNumber(opts.hopMs) ? opts.hopMs : 10;
+    var preRollMs = isFiniteNumber(opts.preRollMs) ? opts.preRollMs : 60;
+    var postRollMs = isFiniteNumber(opts.postRollMs) ? opts.postRollMs : 80;
+    var minSpeechFrames = isFiniteNumber(opts.minSpeechFrames) ? opts.minSpeechFrames : 4;
+    var absFloorRms = isFiniteNumber(opts.absFloorRms) ? opts.absFloorRms : 0.0055;
+
+    var win = Math.max(64, Math.round((frameMs / 1000) * sr));
+    var hop = Math.max(32, Math.round((hopMs / 1000) * sr));
+    if (samples.length < win) return emptyRes('buffer_too_short', rms(samples), 0, absFloorRms);
+
+    var numFrames = Math.floor((samples.length - win) / hop) + 1;
+    var rawRms = new Float32Array(numFrames);
+    for (var f = 0; f < numFrames; f++) {
+      var off = f * hop;
+      var sumSq = 0;
+      for (var i = 0; i < win; i++) {
+        var v = samples[off + i];
+        sumSq += v * v;
+      }
+      rawRms[f] = Math.sqrt(sumSq / win);
+    }
+
+    // 3-frame triangular smoothing suppresses isolated single-frame clicks
+    var smoothRms = new Float32Array(numFrames);
+    var peakRms = 0;
+    for (var f = 0; f < numFrames; f++) {
+      var a = f > 0 ? rawRms[f - 1] : rawRms[f];
+      var b = rawRms[f];
+      var c = f + 1 < numFrames ? rawRms[f + 1] : rawRms[f];
+      var s = 0.25 * a + 0.5 * b + 0.25 * c;
+      smoothRms[f] = s;
+      if (s > peakRms) peakRms = s;
+    }
+
+    var sortedRms = Array.prototype.slice.call(smoothRms).sort(function (x, y) { return x - y; });
+    var p10 = sortedRms[Math.floor(sortedRms.length * 0.10)] || 0;
+    var p50 = sortedRms[Math.floor(sortedRms.length * 0.50)] || 0;
+
+    // Pure silence or ultra-low room tone check
+    if (peakRms < absFloorRms) {
+      return emptyRes('no_speech_detected', peakRms, p10, absFloorRms);
+    }
+    // Flat ambient hiss / fan noise without speech modulation check
+    if (peakRms < 0.025 && p10 > 0 && (peakRms / p10) < 1.85 && (peakRms / Math.max(1e-6, p50)) < 1.55) {
+      return emptyRes('no_speech_detected', peakRms, p10, Math.max(absFloorRms, p10 * 2.5));
+    }
+
+    // Use a robust upper percentile alongside peakRms so a single loud click/pop
+    // does not crush the threshold for genuine quieter speech elsewhere in the take.
+    var p98 = sortedRms[Math.min(sortedRms.length - 1, Math.floor(sortedRms.length * 0.98))] || peakRms;
+    var refPeakRms = (sortedRms.length >= 20 && p98 >= absFloorRms && peakRms > p98 * 3.0) ? p98 : peakRms;
+
+    // Invariant threshold across immediate-speech and leading-silence recordings:
+    // If p10 <= refPeakRms * 0.12, the recording contains quiet room-tone frames;
+    // otherwise it is continuous immediate speech with no quiet floor.
+    var noiseFloorRms = p10 <= refPeakRms * 0.12 ? p10 : 0;
+    var thresholdRms = Math.max(absFloorRms, noiseFloorRms * 3.0, refPeakRms * 0.08);
+    // Ensure threshold stays strictly below reference speech energy
+    thresholdRms = Math.min(thresholdRms, refPeakRms * 0.5);
+
+    var active = new Uint8Array(numFrames);
+    for (var f = 0; f < numFrames; f++) {
+      if (smoothRms[f] >= thresholdRms) active[f] = 1;
+    }
+
+    // Bridge short intra-word dips (<= 40ms, e.g. plosive closures)
+    var gap = 0;
+    for (var f = 0; f < numFrames; f++) {
+      if (active[f]) {
+        if (gap > 0 && gap <= 4 && f - gap > 0 && active[f - gap - 1]) {
+          for (var g = f - gap; g < f; g++) active[g] = 1;
+        }
+        gap = 0;
+      } else {
+        gap++;
+      }
+    }
+
+    // Extract contiguous active islands and reject brief transient clicks/pops:
+    // a 1-2 frame impulse smears to 4 frames after 3-frame smoothing, so require
+    // >= minSpeechFrames of BOTH smoothed AND raw unsmoothed energy above threshold.
+    var islands = [];
+    var curStart = -1;
+    for (var f = 0; f < numFrames; f++) {
+      if (active[f] && curStart < 0) curStart = f;
+      else if (!active[f] && curStart >= 0) {
+        islands.push({ s: curStart, e: f - 1 });
+        curStart = -1;
+      }
+    }
+    if (curStart >= 0) islands.push({ s: curStart, e: numFrames - 1 });
+
+    var validIslands = islands.filter(function (isl) {
+      if ((isl.e - isl.s + 1) < minSpeechFrames) return false;
+      var rawHits = 0;
+      for (var k = isl.s; k <= isl.e; k++) {
+        if (rawRms[k] >= thresholdRms) rawHits++;
+      }
+      return rawHits >= minSpeechFrames;
+    });
+    if (!validIslands.length) {
+      return emptyRes('no_speech_detected', peakRms, noiseFloorRms, thresholdRms);
+    }
+
+    var firstFrame = validIslands[0].s;
+    var lastFrame = validIslands[validIslands.length - 1].e;
+    var preRollFrames = Math.round(preRollMs / hopMs);
+    var postRollFrames = Math.round(postRollMs / hopMs);
+
+    var startFrame = Math.max(0, firstFrame - preRollFrames);
+    var endFrame = Math.min(numFrames - 1, lastFrame + postRollFrames);
+    var startSample = Math.max(0, startFrame * hop);
+    var endSample = Math.min(samples.length, endFrame * hop + win);
+
+    var trimmedDurSec = (endSample - startSample) / sr;
+    if (trimmedDurSec < 0.12) {
+      return emptyRes('no_speech_detected', peakRms, noiseFloorRms, thresholdRms);
+    }
+
+    var trimmed = samples.subarray(startSample, endSample);
+    var origDurSec = samples.length / sr;
+    var onsetSec = (firstFrame * hop) / sr;
+    var offsetSec = Math.min(origDurSec, (lastFrame * hop + win) / sr);
+    var trimStartSec = startSample / sr;
+    var trimEndSec = endSample / sr;
+
+    return {
+      trimmed: trimmed,
+      noSpeech: false,
+      reason: null,
+      onsetSec: Math.round(onsetSec * 1000) / 1000,
+      offsetSec: Math.round(offsetSec * 1000) / 1000,
+      trimStartSec: Math.round(trimStartSec * 1000) / 1000,
+      trimEndSec: Math.round(trimEndSec * 1000) / 1000,
+      trimmedLeadingSec: Math.round(trimStartSec * 1000) / 1000,
+      trimmedTrailingSec: Math.round(Math.max(0, origDurSec - trimEndSec) * 1000) / 1000,
+      originalDurationSec: Math.round(origDurSec * 1000) / 1000,
+      trimmedDurationSec: Math.round(trimmedDurSec * 1000) / 1000,
+      peakRms: Math.round(peakRms * 100000) / 100000,
+      noiseFloorRms: Math.round(noiseFloorRms * 100000) / 100000,
+      thresholdRms: Math.round(thresholdRms * 100000) / 100000
+    };
+  }
+
+  function analyseBuffer(samples, sampleRate, options) {
+    if (!samples || samples.length < 1024 || !isFiniteNumber(sampleRate) || sampleRate <= 0) return null;
+    var opts = options || {};
+    var rawData = sampleRate === ANALYSIS_SR ? samples : resample(samples, sampleRate, ANALYSIS_SR);
+    if (rawData.length < FRAME_SIZE) return null;
+
+    var trim = opts.skipTrim ? {
+      trimmed: rawData,
+      noSpeech: false,
+      reason: null,
+      onsetSec: 0,
+      offsetSec: Math.round((rawData.length / ANALYSIS_SR) * 1000) / 1000,
+      trimStartSec: 0,
+      trimEndSec: Math.round((rawData.length / ANALYSIS_SR) * 1000) / 1000,
+      trimmedLeadingSec: 0,
+      trimmedTrailingSec: 0,
+      originalDurationSec: Math.round((rawData.length / ANALYSIS_SR) * 1000) / 1000,
+      trimmedDurationSec: Math.round((rawData.length / ANALYSIS_SR) * 1000) / 1000,
+      peakRms: 0,
+      noiseFloorRms: 0,
+      thresholdRms: 0
+    } : trimSilence(rawData, ANALYSIS_SR, opts.trimOptions);
+
+    var trimInfo = {
+      noSpeech: !!trim.noSpeech,
+      onsetSec: trim.onsetSec,
+      offsetSec: trim.offsetSec,
+      trimStartSec: trim.trimStartSec,
+      trimEndSec: trim.trimEndSec,
+      trimmedLeadingSec: trim.trimmedLeadingSec,
+      trimmedTrailingSec: trim.trimmedTrailingSec,
+      originalDurationSec: trim.originalDurationSec,
+      trimmedDurationSec: trim.trimmedDurationSec,
+      peakRms: trim.peakRms,
+      noiseFloorRms: trim.noiseFloorRms,
+      thresholdRms: trim.thresholdRms
+    };
+
+    if (trim.noSpeech || !trim.trimmed || trim.trimmed.length < FRAME_SIZE) {
+      return {
+        noSpeech: true,
+        reason: trim.reason || 'no_speech_detected',
+        method: getBellNeural() ? 'offline-v4-hybrid' : 'offline-v3-burg',
+        f0: null,
+        f1: null,
+        f2: null,
+        f3: null,
+        weightNorm: null,
+        cpps: null,
+        hnr: null,
+        snr: null,
+        confidence: 0,
+        voicedFrames: 0,
+        totalFrames: 0,
+        durationSec: 0,
+        originalDurationSec: trim.originalDurationSec,
+        trimmedLeadingSec: trim.trimmedLeadingSec,
+        trimmedTrailingSec: trim.trimmedTrailingSec,
+        trimInfo: trimInfo,
+        timeline: [],
+        spectrogram3d: null,
+        calibrated: !!opts.calibrated
+      };
+    }
+
+    var data = trim.trimmed;
 
     var frameSize = Math.max(320, Math.min(FRAME_SIZE, Math.floor(data.length / 2)));
     var hop = Math.max(160, Math.floor(frameSize / 2));
@@ -1532,7 +1769,13 @@
       vibPurity: vibrato ? vibrato.vibPurity : null,
       medianSplDb: isFinite(medianSpl) ? Math.round(medianSpl * 10) / 10 : null,
       noiseFloor: Math.round(noiseFloor * 100000) / 100000,
+      noSpeech: voicedFrames === 0,
+      reason: voicedFrames === 0 ? 'no_speech_detected' : null,
       durationSec: Math.round((data.length / ANALYSIS_SR) * 1000) / 1000,
+      originalDurationSec: trimInfo.originalDurationSec,
+      trimmedLeadingSec: trimInfo.trimmedLeadingSec,
+      trimmedTrailingSec: trimInfo.trimmedTrailingSec,
+      trimInfo: trimInfo,
       timeline: timeline,
       spectrogram3d: spectrogram3d,
       calibrated: !!opts.calibrated
@@ -1593,11 +1836,28 @@
 
   function alignWords(samples, sampleRate, words, analysis) {
     if (!samples || !samples.length || !Array.isArray(words) || !words.length) return null;
+    if (analysis && analysis.noSpeech) return null;
     var sr = sampleRate || 44100;
-    var totalDur = samples.length / sr;
-    if (!isFinite(totalDur) || totalDur < 0.08) return null;
+    var origTotalDur = samples.length / sr;
+    if (!isFinite(origTotalDur) || origTotalDur < 0.08) return null;
 
-    var data = sr === ANALYSIS_SR ? samples : resample(samples, sr, ANALYSIS_SR);
+    var fullData = sr === ANALYSIS_SR ? samples : resample(samples, sr, ANALYSIS_SR);
+    var trimStartSec = 0;
+    var data = fullData;
+    if (analysis && analysis.trimInfo && !analysis.trimInfo.noSpeech && isFiniteNumber(analysis.trimInfo.trimStartSec) && isFiniteNumber(analysis.trimInfo.trimEndSec)) {
+      var tsIdx = Math.max(0, Math.round(analysis.trimInfo.trimStartSec * ANALYSIS_SR));
+      var teIdx = Math.min(fullData.length, Math.round(analysis.trimInfo.trimEndSec * ANALYSIS_SR));
+      if (teIdx - tsIdx >= 320) {
+        data = fullData.subarray(tsIdx, teIdx);
+        trimStartSec = tsIdx / ANALYSIS_SR;
+      }
+    } else {
+      var autoTrim = trimSilence(fullData, ANALYSIS_SR);
+      if (autoTrim.noSpeech || !autoTrim.trimmed || autoTrim.trimmed.length < 320) return null;
+      data = autoTrim.trimmed;
+      trimStartSec = autoTrim.trimStartSec;
+    }
+    var totalDur = data.length / ANALYSIS_SR;
     var N = words.length;
     var hop = 160; // 10ms at 16 kHz
     var win = 320; // 20ms at 16 kHz
@@ -1635,11 +1895,13 @@
 
     // Adaptive noise floor & peak energy (robust to both quiet and hot mics)
     var sortedDb = Array.prototype.slice.call(eSmooth).sort(function (x, y) { return x - y; });
-    var nfDb = sortedDb[Math.floor(sortedDb.length * 0.10)] || -80;
-    var pkDb = sortedDb[Math.min(sortedDb.length - 1, Math.floor(sortedDb.length * 0.98))] || -20;
+    var rawNf = sortedDb[Math.floor(sortedDb.length * 0.10)];
+    var rawPk = sortedDb[Math.min(sortedDb.length - 1, Math.floor(sortedDb.length * 0.98))];
+    var nfDb = isFiniteNumber(rawNf) ? rawNf : -80;
+    var pkDb = isFiniteNumber(rawPk) ? rawPk : -80;
     var dynRange = pkDb - nfDb;
-    if (dynRange < 4 || pkDb < -62) {
-      // Essentially silent recording
+    if (pkDb < -62 || (dynRange < 4 && pkDb < -34)) {
+      // Essentially silent or flat low-level ambient noise
       return null;
     }
 
@@ -1699,6 +1961,7 @@
     if (N >= 4 && activeDurSec < N * 0.105) {
       fitCount = Math.max(1, Math.min(N - 1, Math.floor(activeDurSec / 0.145)));
     }
+    if (fitCount > T) fitCount = Math.max(1, T);
     var origN = N;
     var origWords = words;
     N = fitCount;
@@ -1900,7 +2163,8 @@
       var hasRealVoicing = spoken && f0s.length > 0 && f2s.length > 0;
       results.push({
         word: words[w],
-        sliceStart: Math.round(sliceStart * 1000) / 1000,
+        sliceStart: Math.round((trimStartSec + sliceStart) * 1000) / 1000,
+        localSliceStart: Math.round(sliceStart * 1000) / 1000,
         sliceDur: Math.round(sliceDur * 1000) / 1000,
         spoken: spoken,
         measured: hasRealVoicing,
@@ -1915,9 +2179,11 @@
     // Append genuinely unspoken trailing words (if user stopped early) with ZERO fake measurements
     var activeEndSec = Math.round(clamp((activeEnd * hop + win * 0.5) / ANALYSIS_SR, 0, totalDur) * 1000) / 1000;
     for (var uw = fitCount; uw < origN; uw++) {
+      var localUnspokenStart = Math.max(0, Math.min(Math.max(0, totalDur - 0.08), activeEndSec));
       results.push({
         word: origWords[uw],
-        sliceStart: Math.max(0, Math.min(totalDur - 0.08, activeEndSec)),
+        sliceStart: Math.round((trimStartSec + localUnspokenStart) * 1000) / 1000,
+        localSliceStart: Math.round(localUnspokenStart * 1000) / 1000,
         sliceDur: 0.08,
         spoken: false,
         measured: false,
@@ -1931,9 +2197,11 @@
 
     return {
       words: results,
-      activeStart: Math.round((activeStart * hop) / ANALYSIS_SR * 1000) / 1000,
-      activeEnd: activeEndSec,
+      activeStart: Math.round((trimStartSec + (activeStart * hop) / ANALYSIS_SR) * 1000) / 1000,
+      activeEnd: Math.round((trimStartSec + activeEndSec) * 1000) / 1000,
+      trimStartSec: Math.round(trimStartSec * 1000) / 1000,
       totalDur: Math.round(totalDur * 1000) / 1000,
+      originalTotalDur: Math.round(origTotalDur * 1000) / 1000,
       partialTake: fitCount < origN,
       spokenCount: results.filter(function (r) { return r.spoken; }).length,
       measuredCount: results.filter(function (r) { return r.measured; }).length
@@ -1963,6 +2231,7 @@
     glideBreakCount: glideBreakCount,
     messaSymmetry: messaSymmetry,
     centsFromHz: centsFromHz,
+    trimSilence: trimSilence,
     analyseBuffer: analyseBuffer,
     estimateWordPhonetics: estimateWordPhonetics,
     alignWords: alignWords,

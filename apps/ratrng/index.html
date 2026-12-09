@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>RATRNG // RC2 // 5D.RING0</title>
+  <title>RATRNG // v6.0.4 // 5D.RING0</title>
   <meta name="theme-color" content="#0a0b0e" />
   <script src="./vendor/three.min.js"></script>
   <script src="./rat-data.js"></script>
@@ -2583,8 +2583,8 @@ toastTimer = setTimeout(() => { pullToast.classList.remove('visible'); }, 2200);
 function triggerTear() {
 if (state.reducedMotion) return;
 crtTear.style.top = (20 + Math.random() * 58) + '%';
-crtTear.style.opacity = '0.78';
-setTimeout(() => { crtTear.style.opacity = '0'; }, 90);
+crtTear.style.opacity = '0.58';
+setTimeout(() => { crtTear.style.opacity = '0'; }, 75);
 }
 function getActiveSets() {
 const res = [];
@@ -3364,7 +3364,7 @@ saveState(); syncHUD(); renderDrawer();
 return;
 }
 if (activeTab === 'sys') {
-drawerTitle.textContent = '> SYS // RC1';
+drawerTitle.textContent = '> SYS // v6.0.4';
 const tabs = [
 { id: 'bounty', label: 'QUESTS/DAILY' },
 { id: 'feats',  label: 'FEATS ' + getFeatCount() + '/' + FEATS.length },
@@ -3501,7 +3501,7 @@ tree.forEach(([nm, ds]) => addDrawerRow(nm, ds, 'SPEC', false, true, () => {}));
 addDrawerRow(
 'TELEMETRY: ' + Math.round(liveFps) + ' FPS · ' + state.chestsOpened + ' CHESTS',
 'TAGS SOLD: ' + (state.stats.tagsSold || 0) + ' · FEVERS: ' + (state.stats.fevers || 0) + ' · ROLL ENGINE: O(1) TYPED',
-'RC1', true, true, () => {}
+'v6.0.4', true, true, () => {}
 );
 addDrawerRow(
 'ANDROID FULLSCREEN MODE',
