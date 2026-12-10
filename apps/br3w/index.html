@@ -574,17 +574,17 @@
   const camera = new THREE.OrthographicCamera(-7, 7, 5, -5, 0.1, 100);
   let camAngle = Math.PI * 0.25, targetCamAngle = Math.PI * 0.25;
   let camZoom = 1.0, targetCamZoom = 1.0;
-  const DEFAULT_LOOK = new THREE.Vector3(0, 1.25, 0.55);
+  const DEFAULT_LOOK = new THREE.Vector3(0, 1.35, 1.05);
   const camLook = DEFAULT_LOOK.clone();
 
   function updateCamera() {
     const aspect = window.innerWidth / window.innerHeight;
-    const view = 6.1 / camZoom;
+    const view = 8.4 / camZoom;
     camera.left = -view * aspect; camera.right = view * aspect;
     camera.top = view; camera.bottom = -view;
     camera.updateProjectionMatrix();
-    const r = 14.8;
-    camera.position.set(camLook.x + Math.cos(camAngle) * r, camLook.y + 8.15, camLook.z + Math.sin(camAngle) * r);
+    const r = 18.5;
+    camera.position.set(camLook.x + Math.cos(camAngle) * r, camLook.y + 9.85, camLook.z + Math.sin(camAngle) * r);
     camera.lookAt(camLook);
   }
   // Raised light-shader text layer (shares exact 3D camera, sits above world & CRT)
@@ -631,13 +631,12 @@
 
   function resizeRenderer() {
     // Toned-down, smoother PS1 pass (1.25x smooth instead of 2.4x blocky crunch)
-    const scale = state.psxSnap ? 1.25 : 1.0;
-    const rw = Math.max(480, Math.round(window.innerWidth / scale));
-    const rh = Math.max(320, Math.round(window.innerHeight / scale));
+    const rw = Math.max(640, Math.round(window.innerWidth));
+    const rh = Math.max(400, Math.round(window.innerHeight));
     renderer.setSize(rw, rh, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
-    renderer.domElement.style.imageRendering = 'auto';
+    renderer.domElement.style.imageRendering = 'pixelated';
 
     // Full-res crisp pixel-art text layer
     const tw = Math.max(640, Math.round(window.innerWidth));
@@ -817,7 +816,7 @@
     const c = document.createElement('canvas'); c.width = 512; c.height = 144;
     const g = c.getContext('2d');
     const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, opacity: 0.99 });
     const sp = new THREE.Sprite(mat);
     sp.renderOrder = 20;
@@ -848,7 +847,7 @@
     const c = document.createElement('canvas'); c.width = 256; c.height = 256;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     const t = new THREE.CanvasTexture(c);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
     const draw = () => {
       g.clearRect(0, 0, 256, 256);
       drawPixText(g, glyph, 128, 132, Math.round(fontSize * 0.78), colorHex, 8, 'center');
@@ -1030,41 +1029,37 @@
     }
   }
 
-  // Upgraded crisp 128x128 pixel-art character atlas (hair strands + goth stitch weave + porcelain + metallic glint)
+  // Bright, flat, non-blurred hand-drawn 128x128 character atlas (zero blur/gradients)
   function createWitchCrispAtlas() {
     const S = 128, Q = 64, cvs = document.createElement('canvas');
     cvs.width = S; cvs.height = S;
     const ctx = cvs.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    // Q1: HAIR (multi-tone strands + crisp angel-ring sheen + deep roots)
-    ctx.fillStyle = '#d4d0e0'; ctx.fillRect(0, 0, Q, Q);
-    const locks = ['#c0b8d6', '#ded9ec', '#b3aacb', '#eeeaf8', '#cabfe0'];
+    // Q1: HAIR (bright flat hand-drawn vertical ink strands + crisp highlight band)
+    ctx.fillStyle = '#ece6fa'; ctx.fillRect(0, 0, Q, Q);
+    const locks = ['#e2daf7', '#f5f2ff', '#d6cbed', '#ffffff', '#e8e1fa'];
     for (let x = 0; x < Q; x += 2) { ctx.fillStyle = locks[(x >> 1) % locks.length]; ctx.fillRect(x, 0, 2, Q); }
-    ctx.fillStyle = '#857aa2';
+    ctx.fillStyle = '#a494c7';
     for (let x = 3; x < Q; x += 6) ctx.fillRect(x, 0, 1, Q);
     ctx.fillStyle = '#ffffff';
-    for (let x = 0; x < Q; x += 4) { const y = x % 8 === 0 ? 13 : 16; ctx.fillRect(x, y, 3, 5); ctx.fillRect(x + 1, y + 6, 2, 2); }
-    ctx.fillStyle = '#998eb5'; ctx.fillRect(0, 0, Q, 6);
-    ctx.fillStyle = '#a99ec4'; ctx.fillRect(0, Q - 6, Q, 6);
-    // Q2: CLOTH (crisp goth twill weave + subtle cross-stitch highlights)
-    ctx.fillStyle = '#e7e4f0'; ctx.fillRect(Q, 0, Q, Q);
-    ctx.fillStyle = '#d3cee0';
-    for (let y = 0; y < Q; y += 4) ctx.fillRect(Q, y, Q, 1);
-    for (let x = Q; x < S; x += 6) ctx.fillRect(x, 0, 1, Q);
-    ctx.fillStyle = '#f5f2fc';
-    for (let y = 2; y < Q; y += 8) for (let x = Q + ((y >> 2) % 2) * 4; x < S; x += 8) ctx.fillRect(x, y, 2, 1);
-    // Q3: SKIN (clean porcelain with micro-pixel subtle dithering)
+    for (let x = 0; x < Q; x += 4) { const y = x % 8 === 0 ? 12 : 15; ctx.fillRect(x, y, 3, 6); ctx.fillRect(x + 1, y + 7, 2, 2); }
+    ctx.fillStyle = '#c5b7e0'; ctx.fillRect(0, 0, Q, 5);
+    // Q2: CLOTH (bright flat hand-drawn woven lines)
+    ctx.fillStyle = '#f6f3fc'; ctx.fillRect(Q, 0, Q, Q);
+    ctx.fillStyle = '#dfd8ed';
+    for (let y = 0; y < Q; y += 6) ctx.fillRect(Q, y, Q, 1);
+    for (let x = Q; x < S; x += 8) ctx.fillRect(x, 0, 1, Q);
+    ctx.fillStyle = '#ffffff';
+    for (let y = 3; y < Q; y += 12) for (let x = Q + ((y >> 2) % 2) * 4; x < S; x += 8) ctx.fillRect(x, y, 2, 1);
+    // Q3: SKIN (pure bright flat porcelain)
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, Q, Q, Q);
-    ctx.fillStyle = '#faf5f7';
-    for (let y = Q; y < S; y += 4) for (let x = ((y >> 2) % 2) * 2; x < Q; x += 4) ctx.fillRect(x, y, 1, 1);
-    // Q4: METAL / BOOTS / BUCKLE (stepped specular pixel bands)
-    ctx.fillStyle = '#d4d1de'; ctx.fillRect(Q, Q, Q, Q);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(Q + 6, Q + 7, Q - 12, 8); ctx.fillRect(Q + 14, Q + 22, Q - 28, 4);
-    ctx.fillStyle = '#a49fb6'; ctx.fillRect(Q, Q + 44, Q, 20);
-    ctx.fillStyle = '#8b859e'; ctx.fillRect(Q, Q + 56, Q, 8);
+    // Q4: METAL / BOOTS / BUCKLE (bright flat hand-drawn shine bands)
+    ctx.fillStyle = '#ebe8f5'; ctx.fillRect(Q, Q, Q, Q);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(Q + 5, Q + 6, Q - 10, 10); ctx.fillRect(Q + 12, Q + 22, Q - 24, 5);
+    ctx.fillStyle = '#c5bfd8'; ctx.fillRect(Q, Q + 46, Q, 18);
 
     const tex = new THREE.CanvasTexture(cvs);
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.generateMipmaps = false;
     tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     return tex;
   }
@@ -1102,7 +1097,7 @@
         void main() {
           vec3 texCol = texture2D(uMap, vUv).rgb;
           float ndl = dot(normalize(vWorldNormal), normalize(uLightDir));
-          float cel = ndl > 0.12 ? 1.06 : (ndl > -0.25 ? 0.88 : 0.72);
+          float cel = ndl > 0.08 ? 1.18 : (ndl > -0.28 ? 1.04 : 0.90);
           gl_FragColor = vec4(vColor * texCol * cel, 1.0);
         }
       `,
@@ -1135,7 +1130,7 @@
   }
 
   function buildNewWitchModel() {
-    const pal = { skin: 0xf0e8e4, hair: 0x251c33, hairUnder: 0x5c2b73, body: 0x1b1826, trim: 0x4b2f66, skirt: 0x261f36, belt: 0xfacc15, upperLeg: 0x3b2c4f, boot: 0x14111d, bootTrim: 0x7dd3c8, accent: 0xc4b5fd };
+    const pal = { skin: 0xfff5f0, hair: 0x563f78, hairUnder: 0x8f56b5, body: 0x3c3259, trim: 0x9166c2, skirt: 0x4f3e78, belt: 0xffe047, upperLeg: 0x6f5596, boot: 0x2f2645, bootTrim: 0x9ef5ea, accent: 0xdfd4ff };
     const { bones, skeleton } = createWitchSkeleton();
     const b = new WitchSkinnedBuilder();
 
@@ -1299,7 +1294,7 @@
   const armL = new THREE.Group();
   const armR = new THREE.Group();
   const starCharm = new THREE.Group();
-  witchRoot.position.set(0.0, 0.04, -0.58);
+  witchRoot.position.set(0.0, 0.04, -1.25);
   scene.add(witchRoot);
 
   function animateWitchRig(tSec, bounceVal) {
@@ -1339,120 +1334,208 @@
   const shopGroup = new THREE.Group();
   scene.add(shopGroup);
 
-  // Extended clean diorama plinth so the front floor apron cleanly displays the live ledger
-  addPart(shopGroup, new THREE.BoxGeometry(8.2, 0.64, 8.8), matStone, [0, -0.34, 0.95], null, 'red', 1.01);
-  const floorWire = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 7.0, 8, 8), matRedWire);
-  floorWire.rotation.x = -Math.PI / 2; floorWire.position.set(0, 0.015, 0.2);
+  // Flat, non-blurred hand-drawn shop floor & wall textures (zero gradients/blur)
+  function makeHandDrawnFloorTex() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.fillStyle = '#1b1830'; g.fillRect(0, 0, 128, 128);
+    // Crisp flat hand-drawn flagstone seams (subtle, low visual noise)
+    g.fillStyle = '#241f3d';
+    g.fillRect(2, 2, 60, 60); g.fillRect(66, 2, 60, 60);
+    g.fillRect(2, 66, 60, 60); g.fillRect(66, 66, 60, 60);
+    g.fillStyle = '#2d274c';
+    g.fillRect(6, 6, 18, 2); g.fillRect(72, 70, 22, 2);
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.generateMipmaps = false;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 4);
+    return t;
+  }
+  function makeHandDrawnWallTex() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.fillStyle = '#141126'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#1c1836';
+    for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 2);
+    g.fillStyle = '#211c3f';
+    g.fillRect(8, 36, 48, 24); g.fillRect(70, 68, 48, 24);
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.generateMipmaps = false;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2);
+    return t;
+  }
+  const flatFloorMat = new THREE.MeshBasicMaterial({ map: makeHandDrawnFloorTex() });
+  const flatWallMat  = new THREE.MeshBasicMaterial({ map: makeHandDrawnWallTex() });
+
+  // Larger, more spacious store plinth (12.6 x 11.2) with crisp silhouette edge & zero noisy floor grid
+  const shopPlinth = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.64, 11.2), flatFloorMat);
+  shopPlinth.position.set(0, -0.34, 0.45);
+  shopGroup.add(shopPlinth);
+  const plinthEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(12.64, 0.66, 11.24)),
+    new THREE.LineBasicMaterial({ color: 0x7dd3c8, transparent: true, opacity: 0.65 })
+  );
+  plinthEdge.position.copy(shopPlinth.position);
+  shopGroup.add(plinthEdge);
+  const floorWire = new THREE.Group();
+  floorWire.visible = false;
   shopGroup.add(floorWire);
 
   // =========================================================================
-  // 7B. NUMERIC-SHADED DATA-STREAM HIGHWAY & FLOWING FUNCTIONS INTO SHOP
+  // 7B. LARGE TRANSPARENT FOREGROUND DATA-STREAM HIGHWAY (PASS + ENTER)
   // =========================================================================
   function createNumericStreamTexture() {
     const cvs = document.createElement('canvas');
-    cvs.width = 512; cvs.height = 128;
+    cvs.width = 512; cvs.height = 160;
     const ctx = cvs.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    // Layered depth-shaded numeric bands (darker edges -> luminous core)
-    const bandColors = ['#0c0a1c', '#131030', '#1c1846', '#25205c', '#1c1846', '#131030', '#0c0a1c'];
-    const bandH = Math.ceil(128 / bandColors.length);
-    bandColors.forEach((col, bi) => { ctx.fillStyle = col; ctx.fillRect(0, bi * bandH, 512, bandH); });
-    // Pixel dithered lane dashes
-    ctx.fillStyle = 'rgba(125,211,200,0.22)';
-    for (let x = 0; x < 512; x += 24) ctx.fillRect(x, 62, 12, 3);
-    // Numeric-shaded glyphs across lanes (brighter in center, cooler in outer bands)
+    // Fully transparent background — only crisp hand-drawn numeric-shaded glyphs & subtle lane rules!
+    ctx.clearRect(0, 0, 512, 160);
+    ctx.fillStyle = 'rgba(125, 211, 200, 0.16)';
+    for (let x = 0; x < 512; x += 28) ctx.fillRect(x, 79, 14, 2);
     const tokens = ['01', '3.14', '0x7F', '∑', '∞', '∂t', '0.618', '2.71', '1/0', 'f(x)', 'Ψ', '∇×E', '0011', 'e^iπ', 'Δx'];
-    const rowY = [16, 36, 56, 76, 96, 114];
-    const rowShade = ['#4c5b8a', '#6c88cc', '#8ee6dc', '#c4b5fd', '#6c88cc', '#4c5b8a'];
-    ctx.font = 'bold 13px monospace';
+    const rowY = [22, 50, 80, 110, 138];
+    const rowShade = ['rgba(125,211,200,0.34)', 'rgba(165,180,252,0.58)', 'rgba(158,245,234,0.82)', 'rgba(196,181,253,0.58)', 'rgba(125,211,200,0.34)'];
+    ctx.font = 'bold 15px monospace';
     ctx.textBaseline = 'middle';
     rowY.forEach((ry, ri) => {
       ctx.fillStyle = rowShade[ri];
-      let x = (ri * 37) % 64;
+      let x = (ri * 41) % 64;
       let ti = ri * 3;
       while (x < 512) {
         const tok = tokens[ti % tokens.length];
         ctx.fillText(tok, x, ry);
-        x += 34 + (ti % 3) * 14;
+        x += 42 + (ti % 3) * 16;
         ti++;
       }
     });
     const tex = new THREE.CanvasTexture(cvs);
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.generateMipmaps = false;
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2.2, 1);
+    tex.repeat.set(2.8, 1);
     return tex;
   }
 
   function makeBr3wPixelFnSprite(sym, fgHex, borderHex) {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 56;
+    const c = document.createElement('canvas'); c.width = 144; c.height = 60;
     const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = 'rgba(11, 9, 24, 0.88)';
-    ctx.fillRect(4, 6, 120, 44);
+    ctx.clearRect(0, 0, 144, 60);
+    ctx.fillStyle = 'rgba(11, 9, 24, 0.72)';
+    ctx.fillRect(6, 8, 132, 44);
     ctx.strokeStyle = borderHex;
     ctx.lineWidth = 3;
-    ctx.strokeRect(5, 7, 118, 42);
-    ctx.font = 'bold 24px monospace';
+    ctx.strokeRect(7, 9, 130, 42);
+    ctx.font = 'bold 26px monospace';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = fgHex;
-    ctx.fillText(sym, 64, 29);
+    ctx.fillText(sym, 72, 31);
     const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.generateMipmaps = false;
     return tex;
   }
 
   const dataStreamGroup = new THREE.Group();
   shopGroup.add(dataStreamGroup);
   const numericStreamTex = createNumericStreamTexture();
+  // Large transparent foreground highway in front of the expanded store
   const streamBelt = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.4, 1.28),
-    new THREE.MeshBasicMaterial({ map: numericStreamTex, side: THREE.DoubleSide, transparent: true, opacity: 0.96 })
+    new THREE.PlaneGeometry(17.5, 2.35),
+    new THREE.MeshBasicMaterial({ map: numericStreamTex, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
   );
   streamBelt.rotation.x = -Math.PI / 2;
-  streamBelt.position.set(0.0, 0.025, 3.62);
+  streamBelt.position.set(0.0, 0.04, 6.25);
   dataStreamGroup.add(streamBelt);
 
-  // Entry branch curving up from data-stream into the shop counter/cauldron
+  // Transparent entry branch turning up into the store
   const branchTex = createNumericStreamTexture();
-  branchTex.repeat.set(0.9, 0.65);
+  branchTex.repeat.set(1.0, 0.7);
   const branchMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.15, 2.25),
-    new THREE.MeshBasicMaterial({ map: branchTex, side: THREE.DoubleSide, transparent: true, opacity: 0.82 })
+    new THREE.PlaneGeometry(1.75, 3.65),
+    new THREE.MeshBasicMaterial({ map: branchTex, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false })
   );
   branchMesh.rotation.x = -Math.PI / 2;
-  branchMesh.position.set(-0.25, 0.028, 2.02);
+  branchMesh.position.set(0.0, 0.042, 3.25);
   dataStreamGroup.add(branchMesh);
 
-  // Glowing stream rails
+  // Clean minimal transparent highway rails
   const railPts = [
-    new THREE.Vector3(-4.7, 0.04, 2.98), new THREE.Vector3(4.7, 0.04, 2.98),
-    new THREE.Vector3(-4.7, 0.04, 4.26), new THREE.Vector3(4.7, 0.04, 4.26),
-    new THREE.Vector3(-0.82, 0.04, 2.98), new THREE.Vector3(-0.82, 0.04, 0.95),
-    new THREE.Vector3( 0.32, 0.04, 2.98), new THREE.Vector3( 0.32, 0.04, 0.95),
+    new THREE.Vector3(-8.75, 0.05, 5.08), new THREE.Vector3(8.75, 0.05, 5.08),
+    new THREE.Vector3(-8.75, 0.05, 7.42), new THREE.Vector3(8.75, 0.05, 7.42),
+    new THREE.Vector3(-0.88, 0.05, 5.08), new THREE.Vector3(-0.88, 0.05, 1.45),
+    new THREE.Vector3( 0.88, 0.05, 5.08), new THREE.Vector3( 0.88, 0.05, 1.45),
   ];
   dataStreamGroup.add(new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(railPts),
-    new THREE.LineBasicMaterial({ color: 0x7dd3c8, transparent: true, opacity: 0.85 })
+    new THREE.LineBasicMaterial({ color: 0x7dd3c8, transparent: true, opacity: 0.45 })
   ));
 
-  // Flowing math/physics functions gliding down the numeric-shaded stream & peeling into the shop
-  const br3wStreamFns = ['∞', 'E=mc²', 'B(t)', 'f(x)', 'Ψ(x)', '1/0', '∑n', '∂/∂t', 'e^iπ', '∇·B=0'].map((sym, idx) => {
+  // Math/physics functions: some pass straight along the foreground highway, some turn up & enter the shop!
+  const br3wStreamFns = ['∞', 'E=mc²', 'B(t)', 'f(x)', 'Ψ(x)', '1/0', '∑n', '∂/∂t', 'e^iπ', '∇·B=0', 'λ(x)', '∫dt'].map((sym, idx) => {
+    const turnsIn = (idx % 3 === 0); // 1/3 enter the shop, 2/3 cruise cleanly past on the highway
     const isMint = idx % 2 === 0;
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: makeBr3wPixelFnSprite(sym, isMint ? '#7dd3c8' : '#facc15', isMint ? '#8ea8ff' : '#c4b5fd'),
+      map: makeBr3wPixelFnSprite(sym, turnsIn ? '#ffe047' : (isMint ? '#7dd3c8' : '#c4b5fd'), turnsIn ? '#ffe047' : '#8ea8ff'),
       transparent: true, depthWrite: false,
     }));
-    spr.scale.set(0.86, 0.38, 1);
-    spr.userData = { offset: idx / 10, turnsIn: idx % 2 === 0, laneZ: 3.35 + (idx % 3) * 0.27 };
+    spr.scale.set(1.15, 0.48, 1);
+    spr.userData = { offset: idx / 12, turnsIn, laneZ: 5.55 + (idx % 3) * 0.62 };
     dataStreamGroup.add(spr);
     return spr;
   });
 
-
   // BAKED-IN DIORAMA FLOOR LEDGER (Front apron, zero DOM HUD!)
-  // Walls
-  addPart(shopGroup, new THREE.BoxGeometry(7.6, 3.45, 0.24), matInk, [0, 1.72, -3.25], null, 'red', 1.01);
-  addPart(shopGroup, new THREE.BoxGeometry(0.24, 3.45, 6.8), matInk, [-3.78, 1.72, 0.15], null, 'red', 1.01);
+  // Expanded flat hand-drawn cutaway walls (larger store, less noise)
+  const backWallMesh = new THREE.Mesh(new THREE.BoxGeometry(12.4, 4.35, 0.26), flatWallMat);
+  backWallMesh.position.set(0, 2.18, -5.05);
+  shopGroup.add(backWallMesh);
+  const leftWallMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 4.35, 10.9), flatWallMat);
+  leftWallMesh.position.set(-6.18, 2.18, 0.35);
+  shopGroup.add(leftWallMesh);
+
+  // Wall-Projected Hover Text Display (projected cleanly on Back Wall + Left Wall instead of floating room sprites)
+  const hoverWallCvs = document.createElement('canvas');
+  hoverWallCvs.width = 768; hoverWallCvs.height = 144;
+  const hoverWallCtx = hoverWallCvs.getContext('2d');
+  const hoverWallTex = new THREE.CanvasTexture(hoverWallCvs);
+  hoverWallTex.magFilter = THREE.NearestFilter; hoverWallTex.minFilter = THREE.NearestFilter; hoverWallTex.generateMipmaps = false;
+  const backWallHoverProj = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.8, 1.25),
+    new THREE.MeshBasicMaterial({ map: hoverWallTex, transparent: true, opacity: 0.96, depthWrite: false })
+  );
+  backWallHoverProj.position.set(0.0, 1.55, -4.88);
+  shopGroup.add(backWallHoverProj);
+
+  const leftWallHoverProj = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 1.05),
+    new THREE.MeshBasicMaterial({ map: hoverWallTex, transparent: true, opacity: 0.92, depthWrite: false })
+  );
+  leftWallHoverProj.rotation.y = Math.PI / 2;
+  leftWallHoverProj.position.set(-6.00, 2.35, 0.55);
+  shopGroup.add(leftWallHoverProj);
+
+  let _lastWallHoverKey = '';
+  function drawWallHoverProjection(title, subtitle, colorHex) {
+    const key = title + '|' + subtitle + '|' + colorHex;
+    if (key === _lastWallHoverKey) return;
+    _lastWallHoverKey = key;
+    hoverWallCtx.clearRect(0, 0, 768, 144);
+    if (!title) { hoverWallTex.needsUpdate = true; return; }
+    hoverWallCtx.imageSmoothingEnabled = false;
+    hoverWallCtx.fillStyle = 'rgba(10, 8, 22, 0.55)';
+    hoverWallCtx.fillRect(16, 14, 736, 116);
+    hoverWallCtx.strokeStyle = colorHex || '#7dd3c8';
+    hoverWallCtx.lineWidth = 4;
+    hoverWallCtx.strokeRect(18, 16, 732, 112);
+    hoverWallCtx.font = '700 44px "Silkscreen", "Courier New", monospace';
+    hoverWallCtx.textAlign = 'center'; hoverWallCtx.textBaseline = 'middle';
+    hoverWallCtx.fillStyle = colorHex || '#7dd3c8';
+    hoverWallCtx.fillText(title, 384, subtitle ? 56 : 74);
+    if (subtitle) {
+      hoverWallCtx.font = '700 22px "Silkscreen", "Courier New", monospace';
+      hoverWallCtx.fillStyle = '#e6e2f5';
+      hoverWallCtx.fillText(subtitle, 384, 102);
+    }
+    hoverWallTex.needsUpdate = true;
+  }
 
   // 1. 3D BACK WALL HUD (CR, ACT, SHELF, RATE, STREAK behind the witch)
   const wallCanvas = document.createElement('canvas');
@@ -1464,7 +1547,7 @@
     new THREE.PlaneGeometry(6.6, 1.80),
     makeLightTextMat(wallTex, 0.99)
   );
-  backWallHud.position.set(0.0, 2.52, -3.02);
+  backWallHud.position.set(0.0, 3.25, -4.86);
   backWallHud.renderOrder = 6;
   textScene.add(backWallHud);
 
@@ -1556,7 +1639,7 @@
   allPixelRedraws.push(() => drawFloorLedger(true));
 
   // --- SHOP COUNTER ---
-  const counterGrp = new THREE.Group(); counterGrp.position.set(0, 0.02, 0.68); shopGroup.add(counterGrp);
+  const counterGrp = new THREE.Group(); counterGrp.position.set(0, 0.02, 0.45); shopGroup.add(counterGrp);
   addPart(counterGrp, new THREE.BoxGeometry(3.4, 0.96, 0.88), matCounter, [0, 0.48, 0], null, 'red', 1.02);
   addPart(counterGrp, new THREE.BoxGeometry(3.56, 0.12, 1.02), matPlum, [0, 0.98, 0], null, 'white', 1.02);
   const bellMesh = addPart(counterGrp, new THREE.ConeGeometry(0.16, 0.16, 7), matGold, [0.45, 1.12, 0.12], null, 'white', 1.09);
@@ -1636,7 +1719,7 @@
   });
 
   // --- SCULPTED CAULDRON + VISUAL TEMP ---
-  const cauldronGrp = new THREE.Group(); cauldronGrp.position.set(-2.35, 0.04, 1.35); shopGroup.add(cauldronGrp);
+  const cauldronGrp = new THREE.Group(); cauldronGrp.position.set(-4.05, 0.04, 1.65); shopGroup.add(cauldronGrp);
 
   addPart(cauldronGrp, new THREE.CylinderGeometry(0.07, 0.07, 1.05, 5), matLog, [0, 0.07, 0], [0, 0.4, Math.PI / 2], null);
   addPart(cauldronGrp, new THREE.CylinderGeometry(0.07, 0.07, 1.05, 5), matLog, [0, 0.07, 0], [0, -0.5, Math.PI / 2], null);
@@ -1684,7 +1767,7 @@
   registerHit(caulHit, 'brew');
 
   // --- LARGER INTERACTIVE SHROOM PLANTER ---
-  const planterGrp = new THREE.Group(); planterGrp.position.set(2.55, 0.04, 0.95); shopGroup.add(planterGrp);
+  const planterGrp = new THREE.Group(); planterGrp.position.set(4.15, 0.04, 1.15); shopGroup.add(planterGrp);
   addPart(planterGrp, new THREE.BoxGeometry(1.7, 0.56, 1.7), matPlanter, [0, 0.28, 0], null, 'red', 1.03);
   const shrooms = [];
   [[-0.45,0.56,-0.38],[0.40,0.56,-0.28],[0,0.56,0.16],[-0.40,0.56,0.44],[0.45,0.56,0.42],[0.02,0.56,-0.46]].forEach(([sx, sy, sz], i) => {
@@ -1724,7 +1807,7 @@
 
   // --- PLANTER 2: MOONHERB TERRARIUM (planter >= 1) ---
   const herbPlanterGrp = new THREE.Group();
-  herbPlanterGrp.position.set(3.15, 0.04, -0.65);
+  herbPlanterGrp.position.set(4.55, 0.04, -1.25);
   herbPlanterGrp.visible = false;
   shopGroup.add(herbPlanterGrp);
   addPart(herbPlanterGrp, new THREE.BoxGeometry(1.32, 0.50, 1.32), matPlanter, [0, 0.25, 0], null, 'mint', 1.03);
@@ -1741,7 +1824,7 @@
 
   // --- PLANTER 3: STARSPORE CRYSTAL BED (planter >= 3) ---
   const sporePlanterGrp = new THREE.Group();
-  sporePlanterGrp.position.set(3.15, 0.04, -2.10);
+  sporePlanterGrp.position.set(4.55, 0.04, -3.25);
   sporePlanterGrp.visible = false;
   shopGroup.add(sporePlanterGrp);
   addPart(sporePlanterGrp, new THREE.CylinderGeometry(0.68, 0.78, 0.52, 6), matCauldron, [0, 0.26, 0], null, 'gold', 1.04);
@@ -1758,7 +1841,7 @@
 
   // --- CHARM RACK: CLICKABLE TALISMAN CHIME LOOM (charms >= 1 || act >= 1) ---
   const charmRackGrp = new THREE.Group();
-  charmRackGrp.position.set(1.95, 0.04, -1.70);
+  charmRackGrp.position.set(2.65, 0.04, -3.45);
   charmRackGrp.visible = false;
   shopGroup.add(charmRackGrp);
   addPart(charmRackGrp, new THREE.BoxGeometry(0.10, 1.55, 0.10), matWood, [-0.52, 0.78, 0], null, 'white', 1.06);
@@ -1777,7 +1860,7 @@
 
   // --- RELIC PEDESTAL: CLICKABLE ASTRAL ANVIL (relics >= 1 || act >= 2) ---
   const relicPedGrp = new THREE.Group();
-  relicPedGrp.position.set(-2.45, 0.04, -1.55);
+  relicPedGrp.position.set(-3.25, 0.04, -3.25);
   relicPedGrp.visible = false;
   shopGroup.add(relicPedGrp);
   addPart(relicPedGrp, new THREE.CylinderGeometry(0.42, 0.54, 0.82, 6), matCauldron, [0, 0.41, 0], null, 'white', 1.05);
@@ -1791,7 +1874,7 @@
 
   // --- CAULDRON ALEMBIC STILL: CLICKABLE HQ CONDENSER (cauldron >= 1) ---
   const stillGrp = new THREE.Group();
-  stillGrp.position.set(-3.28, 0.04, 0.45);
+  stillGrp.position.set(-4.85, 0.04, -0.55);
   stillGrp.visible = false;
   shopGroup.add(stillGrp);
   addPart(stillGrp, new THREE.CylinderGeometry(0.32, 0.38, 0.56, 7), matWood, [0, 0.28, 0], null, 'gold', 1.05);
@@ -1804,7 +1887,7 @@
 
   // --- SIGNAGE BELL POST: CLICKABLE VIP SUMMONER (signage >= 1) ---
   const signBellGrp = new THREE.Group();
-  signBellGrp.position.set(-1.55, 0.04, 2.38);
+  signBellGrp.position.set(-2.45, 0.04, 3.25);
   signBellGrp.visible = false;
   shopGroup.add(signBellGrp);
   addPart(signBellGrp, new THREE.CylinderGeometry(0.06, 0.08, 1.62, 5), matWood, [0, 0.81, 0], null, 'white', 1.06);
@@ -1818,7 +1901,7 @@
 
   // --- AETHER SPIRE: CLICKABLE CREDIT/RNG OBELISK (wireframe >= 1) ---
   const aetherSpireGrp = new THREE.Group();
-  aetherSpireGrp.position.set(0.0, 0.04, -2.55);
+  aetherSpireGrp.position.set(0.0, 0.04, -3.85);
   aetherSpireGrp.visible = false;
   shopGroup.add(aetherSpireGrp);
   addPart(aetherSpireGrp, new THREE.CylinderGeometry(0.32, 0.44, 0.36, 6), matCauldron, [0, 0.18, 0], null, 'mint', 1.05);
@@ -1935,7 +2018,7 @@
     g.clearRect(0, 0, 128, 128);
     drawPixText(g, sym, 64, 64, 68, '#fde047', 6, 'center');
     const t = new THREE.CanvasTexture(c);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
     return t;
   }
   const dollarTexA = makeDollarTex('$');
@@ -2016,7 +2099,7 @@
     const col = isVip ? '#fde047' : colorHex;
     drawPixText(g, glyphText, 128, 72, glyphText.length > 5 ? 36 : 46, col, 4, 'center');
     const t = new THREE.CanvasTexture(c);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
     return t;
   }
   function makeOrderTagTex(codeText, isVip) {
@@ -2025,7 +2108,7 @@
     const col = isVip ? '#fde047' : '#f8f5ff';
     drawPixText(g, codeText, 130, 42, 30, col, 4, 'center');
     const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
     return tex;
   }
 
@@ -2944,16 +3027,18 @@
     branchTex.offset.y = -(wtSec * 0.45) % 1;
     for (let si = 0; si < br3wStreamFns.length; si++) {
       const spr = br3wStreamFns[si];
-      const p = (wtSec * 0.18 + spr.userData.offset) % 1.0;
-      if (spr.userData.turnsIn && p > 0.46) {
-        const u = (p - 0.46) / 0.54;
-        const tx = -0.25 - 0.55 * u * u;
-        const tz = 3.55 - u * 2.55;
-        spr.position.set(tx, 0.34 + Math.sin(u * Math.PI) * 0.52, tz);
-        spr.material.opacity = u > 0.84 ? (1.0 - u) / 0.16 : 0.98;
+      const p = (wtSec * 0.14 + spr.userData.offset) % 1.0;
+      if (spr.userData.turnsIn && p > 0.45) {
+        // Peel off the foreground highway and glide up into the store toward the counter/cauldron!
+        const u = (p - 0.45) / 0.55;
+        const tx = -0.15 - 0.85 * u * u;
+        const tz = 6.05 - u * 4.95;
+        spr.position.set(tx, 0.42 + Math.sin(u * Math.PI) * 0.65, tz);
+        spr.material.opacity = u > 0.82 ? (1.0 - u) / 0.18 : 0.96;
       } else {
-        spr.position.set(-4.4 + p * 8.8, 0.32 + Math.sin(wtSec * 3.0 + spr.userData.offset * 12) * 0.08, spr.userData.laneZ);
-        spr.material.opacity = p < 0.08 ? p / 0.08 : p > 0.92 ? (1.0 - p) / 0.08 : 0.96;
+        // Cruise straight past across the larger transparent foreground highway
+        spr.position.set(-8.4 + p * 16.8, 0.38 + Math.sin(wtSec * 2.6 + spr.userData.offset * 12) * 0.08, spr.userData.laneZ);
+        spr.material.opacity = p < 0.08 ? p / 0.08 : p > 0.92 ? (1.0 - p) / 0.08 : 0.92;
       }
     }
     bellMesh.rotation.y += dt * 0.8;
@@ -3059,7 +3144,28 @@
     lblStill3D.visible  = state.started && stillGrp.visible        && (hoveredKind === 'condense');
     lblCat3D.visible    = state.started && voidCat.visible         && (hoveredKind === 'pet_cat');
     lblBell3D.visible   = state.started && signBellGrp.visible     && (hoveredKind === 'ring_bell');
-    lblAether3D.visible = state.started && aetherSpireGrp.visible  && (hoveredKind === 'pulse_aether');
+    // Keep mid-room clean: hide floating hover sprites & project hover info onto shop walls instead
+    lblHarvest3D.visible = false; lblBrew3D.visible = false; lblServe3D.visible = false; lblRng3D.visible = false;
+    lblHerb3D.visible = false; lblSpore3D.visible = false; lblCharm3D.visible = false; lblRelic3D.visible = false;
+    lblStill3D.visible = false; lblCat3D.visible = false; lblBell3D.visible = false; lblAether3D.visible = false;
+    const HOVER_WALL_MAP = {
+      harvest:       ['HARVEST',     'GATHER SHROOMS',      '#a7f3d0'],
+      brew:          [inSweetSpot() ? 'BREW [HQ]' : 'BREW', 'STIR PARADOX CAULDRON', '#ffe047'],
+      serve:         ['SERVE',       'HAND OVER POTION',    '#7dd3c8'],
+      rng:           [state.rushLeft > 0 ? ('SURGE ' + Math.ceil(state.rushLeft) + 's') : 'RNG SURGE', 'ROLL QUANTUM MODIFIER', '#c7d2fe'],
+      harvest_herb:  ['HERB +1.4x',  'HARVEST HERBS',       '#86efac'],
+      harvest_spore: ['SPORE +2x',   'HARVEST SPORES',      '#fde047'],
+      craft_charm:   ['CRAFT CHARM', 'CHARM RACK',          '#7dd3c8'],
+      craft_relic:   ['FORGE RELIC', 'RELIC PEDESTAL',      '#c4b5fd'],
+      condense:      ['HQ STILL',    'DISTILL ESSENCE',     '#f2c97d'],
+      pet_cat:       ['PET CAT',     'VOID FAMILIAR :3',    '#f0abfc'],
+      ring_bell:     ['RING BELL',   'SUMMON CUSTOMERS',    '#7dd3fc'],
+      pulse_aether:  ['AETHER SPIRE','BOOST STREAM',        '#a5b4fc'],
+      merchant:      ['$ TRADE $',   'PARADOX MERCHANT',    '#fde047'],
+    };
+    const hwEntry = hoveredKind ? HOVER_WALL_MAP[hoveredKind] : null;
+    if (hwEntry) drawWallHoverProjection(hwEntry[0], hwEntry[1], hwEntry[2]);
+    else drawWallHoverProjection('', '', '#7dd3c8');
 
     motePts.rotation.y += dt * 0.05;
 
