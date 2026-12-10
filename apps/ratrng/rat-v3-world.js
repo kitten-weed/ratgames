@@ -540,6 +540,15 @@
       outline.bind(skeleton, mesh.bindMatrix);
       v5Root.add(outline);
 
+      // Big rough ASCII wobble eyes (original faceMat shader) mounted directly to 30-bone head!
+      let asciiEyesPlane = null;
+      if (faceMat) {
+        asciiEyesPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.78), faceMat);
+        asciiEyesPlane.position.set(0, 0.44, 0.45);
+        asciiEyesPlane.renderOrder = 14;
+        bones[HB.head].add(asciiEyesPlane);
+      }
+
       // Orbiting ASCII Hearts (<3, ♥, :3)
       const asciiHearts = ['<3', '♥', '♡', ':3', '<3', '♥'].map((txt, idx) => {
         const c = document.createElement('canvas'); c.width = 96; c.height = 48;
@@ -560,7 +569,8 @@
         isRigged30: true,
         HB, bones, skeleton,
         heroTimeUniform, stepTimeUniform,
-        asciiHearts,
+        asciiHearts, asciiEyesPlane,
+        nextBlink: 2.8, blinkTimer: 0,
       };
       return v5Root;
     }
@@ -1806,6 +1816,24 @@
         b[HB.tail3].rotation.y = Math.sin(t * 4.0 - 1.2) * 0.52;
         b[HB.tail4].rotation.y = Math.sin(t * 4.0 - 1.8) * 0.55;
 
+        if (u.asciiEyesPlane) {
+          u.asciiEyesPlane.position.y = 0.44 + Math.sin(t * 3.1) * 0.014;
+          u.asciiEyesPlane.rotation.z = Math.sin(t * 3.7) * 0.04;
+          const eyeScale = 1.0 + Math.sin(t * 5.2) * 0.025 + burst * 0.06;
+          u.asciiEyesPlane.scale.set(eyeScale, eyeScale, 1);
+        }
+        if (exprState === 'IDLE' && !walking) {
+          u.nextBlink -= dt;
+          if (u.nextBlink <= 0 && u.blinkTimer <= 0) {
+            u.blinkTimer = 0.13;
+            u.nextBlink = 3.0 + Math.random() * 2.4;
+            if (drawFace && !window.__v3ExprOverride) drawFace('BLINK');
+          }
+          if (u.blinkTimer > 0) {
+            u.blinkTimer -= dt;
+            if (u.blinkTimer <= 0 && drawFace && !window.__v3ExprOverride) drawFace('CALM');
+          }
+        }
         if (u.asciiHearts) {
           for (let hi = 0; hi < u.asciiHearts.length; hi++) {
             const spr = u.asciiHearts[hi];
